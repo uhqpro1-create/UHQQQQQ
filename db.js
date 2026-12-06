@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const FILE = path.join(__dirname, '..', 'data', 'db.json');
+const FILE = path.join(__dirname, 'data', 'db.json');
 
 const db = { guilds: {}, bot: { status: '+help', stream: false, url: 'https://twitch.tv/discord' }, tempbans: [], giveaways: [], xp: {}, jailed: {} };
 try { Object.assign(db, JSON.parse(fs.readFileSync(FILE, 'utf8'))); } catch {}

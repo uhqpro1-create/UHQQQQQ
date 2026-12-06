@@ -2,6 +2,8 @@
 
 Bot Discord (préfixe `+`) : panel Components V2, tickets (avec « en attente » et transcripts), logs, modération, niveaux, jail, giveaways, etc. Utilise `+panel` (owners) pour tout configurer et `+help` pour la liste des commandes.
 
+Tous les fichiers sont à la racine (pas de sous-dossier) : `index.js`, `bot.js`, `commands.js`, `db.js`, `extras.js`, `giveaway.js`, `jail.js`, `keys.js`, `logs.js`, `panel.js`, `perms.js`, `protect.js`, `tickets.js`, `ui.js`, `xp.js`, `package.json`, `config.json`, `render.yaml`, `.gitignore`.
+
 ## 1. Créer le bot sur Discord
 1. https://discord.com/developers/applications > ton application > **Bot**
 2. Active **SERVER MEMBERS INTENT** et **MESSAGE CONTENT INTENT**

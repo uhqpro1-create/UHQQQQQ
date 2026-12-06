@@ -2,7 +2,7 @@ const {
   ButtonStyle: BS, ChannelType, RoleSelectMenuBuilder, UserSelectMenuBuilder, ChannelSelectMenuBuilder,
   StringSelectMenuBuilder
 } = require('discord.js');
-const config = require('../config.json');
+const config = require('./config.json');
 const { db, g, save } = require('./db');
 const { card, msg, row, btn, modal, EPH } = require('./ui');
 const { CMDS, isOwner, isGlobalOwner } = require('./perms');

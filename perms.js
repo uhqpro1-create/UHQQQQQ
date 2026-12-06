@@ -1,5 +1,5 @@
 const { PermissionFlagsBits: P } = require('discord.js');
-const config = require('../config.json');
+const config = require('./config.json');
 const { g } = require('./db');
 
 // Permission Discord utilisée par défaut quand aucun rôle n'est réglé dans le panel

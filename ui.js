@@ -3,7 +3,7 @@ const {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, MediaGalleryBuilder, MediaGalleryItemBuilder, EmbedBuilder,
   ModalBuilder, TextInputBuilder, TextInputStyle
 } = require('discord.js');
-const config = require('../config.json');
+const config = require('./config.json');
 
 const color = parseInt((config.color || '#2b2d31').replace('#', ''), 16);
 const footer = config.footer || 'Bot';
