@@ -11,7 +11,7 @@ const V2 = MessageFlags.IsComponentsV2;
 const EPH = MessageFlags.Ephemeral;
 const NOPING = { parse: [] };
 
-function card({ title, body, rows = [], image = null, footer: showFooter = true }) {
+function card({ title, body, rows = [], image = null }) {
   const c = new ContainerBuilder().setAccentColor(color);
   const text = title ? `## ${title}\n${body || ''}` : (body || '\u200b');
   c.addTextDisplayComponents(new TextDisplayBuilder().setContent(text.slice(0, 3900)));
@@ -20,10 +20,8 @@ function card({ title, body, rows = [], image = null, footer: showFooter = true 
     c.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
     for (const r of rows) c.addActionRowComponents(r);
   }
-  if (showFooter) {
-    c.addSeparatorComponents(new SeparatorBuilder().setDivider(false).setSpacing(SeparatorSpacingSize.Small));
-    c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# ${footer}`));
-  }
+  c.addSeparatorComponents(new SeparatorBuilder().setDivider(false).setSpacing(SeparatorSpacingSize.Small));
+  c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# ${footer}`));
   return c;
 }
 

@@ -2,7 +2,7 @@
 
 Bot Discord (préfixe `+`) : panel Components V2, tickets (avec « en attente » et transcripts), logs, modération, niveaux, jail, giveaways, etc. Utilise `+panel` (owners) pour tout configurer et `+help` pour la liste des commandes.
 
-Tous les fichiers sont à la racine (pas de sous-dossier) : `index.js`, `bot.js`, `commands.js`, `db.js`, `extras.js`, `giveaway.js`, `jail.js`, `keys.js`, `logs.js`, `panel.js`, `perms.js`, `protect.js`, `tickets.js`, `ui.js`, `xp.js`, `package.json`, `config.json`, `render.yaml`, `.gitignore`.
+Tous les fichiers sont à la racine (pas de sous-dossier) : `index.js`, `bot.js`, `commands.js`, `db.js`, `extras.js`, `giveaway.js`, `jail.js`, `keys.js`, `logs.js`, `panel.js`, `perms.js`, `protect.js`, `tickets.js`, `ui.js`, `xp.js`, `voice.js`, `rolepanel.js`, `avis.js`, `package.json`, `config.json`, `render.yaml`, `.gitignore`.
 
 ## 1. Créer le bot sur Discord
 1. https://discord.com/developers/applications > ton application > **Bot**
@@ -53,17 +53,23 @@ Crée `config.local.json` (ignoré par Git) :
 ```
 puis dans un terminal : `npm install` puis `npm start`.
 
-## Panel (`+panel`, 11 pages)
-Accueil, Protections, Owners, Permissions, Messages/Bienvenue/Autorôle, Tickets, Rank et statut, Outils (fast ping, vérification), Niveaux, Jail, Logs.
+## Panel (`+panel`, 17 pages, avec menu pour aller à une page)
+Accueil, Protections (anti-spam, invites, liens, mentions, raid), Owners, Permissions, Messages/Bienvenue/Autorôle, Tickets, Rank, Outils (fast ping, vérification), Niveaux, Jail, Logs, Keys, Statut du bot, Vocaux perso, Types de tickets, Panel de rôles, Avis.
 
 ## Tickets
-Boutons ou menu déroulant. Dans un ticket, le staff a Fermer, Renommer et **En attente** : le ticket passe en attente (salon renommé `attente-...`, la personne est prévenue), le bouton devient **Reprendre**. `+attente` liste les tickets en attente. À la fermeture, un transcript est envoyé dans le salon de logs (et en MP au créateur si l'option est activée dans le panel).
-
-## Jail
-Le bot doit être invité sur le serveur ennemi pour voir ses membres.
+Boutons ou menu déroulant. Chaque **type de ticket** peut avoir son propre **rôle staff** et sa propre **catégorie** (page 15) : le rôle est pingé à l'ouverture et seul lui (avec les owners) voit le ticket. Dans un ticket : Fermer, Renommer, **En attente** (salon `attente-...`, bouton **Reprendre**). `+attente` liste les tickets en attente. À la fermeture, transcript dans les logs (et en MP si activé).
 
 ## Keys
-- `+keyP` envoie dans le salon le panel public : **Valider ma key** (la personne entre sa key, une demande s'ouvre dans un ticket pour les admins des keys qui font Valider ou Refuser) et **Voir ma key** (affiche ses keys en privé).
-- `+keyA` ouvre l'administration en privé (seul l'admin voit les keys) : créer des keys (attribuées tout de suite ou non, jusqu'à 10 d'un coup), attribuer une key à **une seule personne**, réinitialiser une validation. Les **owners** seuls peuvent retirer une attribution ou supprimer une key.
-- Page 12 du `+panel` : admins des keys (rôles), rôle donné à la validation, catégorie des tickets, message et image du panel `+keyP`. Les actions sont aussi loggées (type Keys).
-- Le message de vérification (`+verif`) se modifie page 8 du panel (titre, message, image, texte du bouton).
+- `+keyP` : panel public **Valider ma key** / **Voir ma key**. La validation est **automatique** (sans staff) : une key valide et libre, ou attribuée à la personne, est validée tout de suite et donne le rôle choisi. Une key appartient à une seule personne.
+- `+keyA` : administration en privé (créer, attribuer, réinitialiser). Seuls les owners retirent ou suppriment une key.
+
+## Panel de rôles et avis
+- `+rolepanel` : les membres choisissent leurs rôles avec des boutons ou un menu (option « un seul rôle »). Les rôles de modération/administration sont refusés.
+- `+avis` : panel avec un bouton **Laisser un avis** (note 1 à 5 + commentaire), l'avis est publié en direct dans le salon choisi.
+
+## Statut du bot (owner du bot)
+Page 13 : ON / Maintenance / OFF, type (joue, regarde, écoute, stream...), présence, texte, lien du stream, rotation de textes. Commandes : `+statut <texte>`, `+stream <texte> [lien twitch/youtube]`.
+
+## Autres
+`+kick`, `+warn` (3 avertissements = mute 1 h), `+warns`, `+clearwarns`, `+vkick`, `+snipe`, vocaux perso (join to create), anti-raid, `+dmall speed`, `+msg`, `+lock`, `+giveaway`, niveaux, jail, logs.
+Le pied des messages affiche « Hermure bot » (réglable dans `config.json`, champ `footer`).

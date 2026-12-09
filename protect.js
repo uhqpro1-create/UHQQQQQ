@@ -35,4 +35,25 @@ async function check(msg) {
   return true;
 }
 
-module.exports = { check };
+const joins = new Map();
+const raidUntil = new Map();
+async function onJoin(member) {
+  const gc = g(member.guild.id);
+  if (!gc.protect.raid || member.user.bot) return;
+  const gid = member.guild.id, now = Date.now();
+  const arr = (joins.get(gid) || []).filter((x) => now - x.t < 10000);
+  arr.push({ t: now, m: member });
+  joins.set(gid, arr);
+  if (arr.length >= 6 && !(raidUntil.get(gid) > now)) {
+    raidUntil.set(gid, now + 5 * 60000);
+    log(member.guild, '**Anti-raid** : arrivées en masse détectées, mode actif 5 minutes (les nouveaux sont mute 10 min).', 'protect');
+    for (const x of arr) await x.m.timeout(10 * 60 * 1000, 'Anti-raid').catch(() => {});
+    return;
+  }
+  if (raidUntil.get(gid) > now) {
+    await member.timeout(10 * 60 * 1000, 'Anti-raid').catch(() => {});
+    log(member.guild, `**Anti-raid** : ${member} mute 10 min à l'arrivée.`, 'protect');
+  }
+}
+
+module.exports = { check, onJoin };

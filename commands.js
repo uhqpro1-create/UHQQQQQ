@@ -1,7 +1,7 @@
 const { ButtonStyle, PermissionFlagsBits: P, MessageFlags } = require('discord.js');
 const { db, g, save } = require('./db');
 const { card, msg, info, row, btn, styled, del, EPH } = require('./ui');
-const { can, isOwner, isKeyAdmin, CMDS } = require('./perms');
+const { can, isOwner, isKeyAdmin, isGlobalOwner, CMDS } = require('./perms');
 const { log } = require('./logs');
 const tickets = require('./tickets');
 const extras = require('./extras');
@@ -63,6 +63,11 @@ const HELP = [
   ['mute @membre [motif]', 'mute', 'Mute (10 ou 30 min)'],
   ['unmute @membre', 'mute', 'Retire le mute'],
   ['clear <1-100>', 'clear', 'Supprime des messages'],
+  ['kick @membre [motif]', 'kick', 'Expulse un membre'],
+  ['warn @membre [motif]', 'warn', 'Avertit un membre (3 avertissements = mute 1 h)'],
+  ['warns [@membre]', 'warn', 'Liste les avertissements'],
+  ['clearwarns @membre', 'warn', 'Efface les avertissements'],
+  ['vkick @membre', 'vkick', 'Déconnecte un membre du vocal'],
   ['rank @membre @rôle', 'rank', 'Donne / retire un rôle autorisé'],
   ['dmall [speed] [mention] [@rôle] <message>', 'dmall', 'Message privé à tout le serveur (speed = rapide)'],
   ['re', 're', 'Reset le salon'],
@@ -72,6 +77,10 @@ const HELP = [
   ['slowmode <secondes>', 'slowmode', 'Mode lent'],
   ['giveaway <durée> <gagnants> <lot>', 'giveaway', 'Lance un giveaway (participation par bouton)'],
   ['reroll <id du message>', 'giveaway', 'Retire un gagnant'],
+  ['rolepanel', 'rolepanel', 'Envoie le panel de rôles (boutons ou menu)'],
+  ['avis', 'avis', 'Envoie le panel pour laisser un avis'],
+  ['snipe', 'snipe', 'Dernier message supprimé du salon'],
+  ['statut <texte> / stream <texte> [lien]', 'bot', 'Change le statut du bot (owner du bot)'],
   ['keyP', 'keys', 'Envoie le panel public des keys (Valider / Voir ma key)'],
   ['keyA', 'keys', 'Panel admin des keys (créer, attribuer, retirer)'],
   ['verif', 'verif', 'Envoie le message de vérification (bouton)'],
@@ -89,7 +98,7 @@ async function run(m, cmd, args) {
   const gc = g(m.guild.id);
 
   if (cmd === 'help') {
-    const lines = HELP.filter((h) => !h[1] || (h[1] === 'keys' ? isKeyAdmin(m.member) : can(m.member, h[1]))).map((h) => `\`+${h[0]}\` : ${h[2]}`);
+    const lines = HELP.filter((h) => !h[1] || (h[1] === 'keys' ? isKeyAdmin(m.member) : h[1] === 'bot' ? isGlobalOwner(m.author.id) : can(m.member, h[1]))).map((h) => `\`+${h[0]}\` : ${h[2]}`);
     if (isOwner(m.guild, m.author.id)) lines.unshift('`+panel` : panel de configuration (owners)');
     lines.push('`+emojis` : liste les emojis du serveur (à copier dans tes messages)');
     return m.reply(info(`## Commandes\n${lines.join('\n')}`));
@@ -206,6 +215,62 @@ async function run(m, cmd, args) {
       await status.edit(info(`Terminé : **${ok}** envoyé(s), **${ko}** échec(s).`)).catch(() => {});
     } finally { busyDm.delete(m.guild.id); }
     return;
+  }
+
+  if (cmd === 'kick') {
+    if (!can(m.member, 'kick')) return reply(m, 'Tu ne peux pas utiliser cette commande.', 5000);
+    const t = await getMember(m, args);
+    const err = targetError(m, t);
+    if (err) return reply(m, err, 6000);
+    const reason = reasonOf(args);
+    const ok = await t.kick(`${reason} (par ${m.author.tag})`).then(() => true).catch(() => false);
+    if (ok) log(m.guild, `**Kick** : ${t.user.tag} par ${m.author}\nMotif : ${reason}`);
+    return reply(m, ok ? `${t.user.tag} a été expulsé.` : 'Impossible d\'expulser ce membre.', 6000);
+  }
+
+  if (cmd === 'warn') {
+    if (!can(m.member, 'warn')) return reply(m, 'Tu ne peux pas utiliser cette commande.', 5000);
+    const t = await getMember(m, args);
+    const err = targetError(m, t);
+    if (err) return reply(m, err, 6000);
+    const reason = reasonOf(args);
+    const list = ((db.warns[m.guild.id] ||= {})[t.id] ||= []);
+    list.push({ reason, by: m.author.id, at: Date.now() });
+    save();
+    t.send(info(`Tu as reçu un avertissement sur **${m.guild.name}** : ${reason}`)).catch(() => {});
+    log(m.guild, `**Warn** : ${t} par ${m.author} (${list.length} au total)\nMotif : ${reason}`);
+    let extra = '';
+    if (list.length >= 3) { await t.timeout(60 * 60 * 1000, '3 avertissements').catch(() => {}); extra = ' (3 avertissements : mute 1 h)'; }
+    return reply(m, `${t} a maintenant **${list.length}** avertissement(s)${extra}.`, 8000);
+  }
+
+  if (cmd === 'warns') {
+    if (!can(m.member, 'warn')) return reply(m, 'Tu ne peux pas utiliser cette commande.', 5000);
+    const t = m.mentions.members.first() || m.member;
+    const list = (db.warns[m.guild.id] || {})[t.id] || [];
+    if (!list.length) return reply(m, `${t} n'a aucun avertissement.`);
+    return m.reply(info(`## Avertissements de ${t.user.username}\n` + list.map((w, k) => `**${k + 1}.** ${w.reason} (par <@${w.by}>, <t:${Math.floor(w.at / 1000)}:R>)`).join('\n')));
+  }
+
+  if (cmd === 'clearwarns') {
+    if (!can(m.member, 'warn')) return reply(m, 'Tu ne peux pas utiliser cette commande.', 5000);
+    const t = m.mentions.members.first();
+    if (!t) return reply(m, 'Utilisation : `+clearwarns @membre`', 5000);
+    if (db.warns[m.guild.id]) delete db.warns[m.guild.id][t.id];
+    save();
+    log(m.guild, `**Warns effacés** : ${t} par ${m.author}`);
+    return reply(m, `Avertissements de ${t} effacés.`, 6000);
+  }
+
+  if (cmd === 'vkick') {
+    if (!can(m.member, 'vkick')) return reply(m, 'Tu ne peux pas utiliser cette commande.', 5000);
+    const t = await getMember(m, args);
+    const err = targetError(m, t);
+    if (err) return reply(m, err, 6000);
+    if (!t.voice.channel) return reply(m, 'Ce membre n\'est pas en vocal.', 5000);
+    await t.voice.disconnect().catch(() => {});
+    log(m.guild, `**Vkick** : ${t} déconnecté du vocal par ${m.author}`);
+    return reply(m, `${t} a été déconnecté du vocal.`, 6000);
   }
 
   return extras.run(m, cmd, args);

@@ -3,7 +3,9 @@ const http = require('http');
 const config = require('./config.json');
 const { g, init, flush } = require('./db');
 const { styled } = require('./ui');
-const { check } = require('./protect');
+const { check, onJoin: raidJoin } = require('./protect');
+const voice = require('./voice');
+const { isGlobalOwner } = require('./perms');
 const commands = require('./commands');
 const panel = require('./panel');
 const tickets = require('./tickets');
@@ -21,7 +23,7 @@ if (!TOKEN) { console.error('Aucun token : définis la variable TOKEN (Render) o
 const PREFIX = config.prefix || '+';
 
 const client = new Client({
-  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent],
+  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildVoiceStates, GatewayIntentBits.MessageContent],
   partials: [Partials.Channel]
 });
 bot.setClient(client);
@@ -32,10 +34,17 @@ client.once(Events.ClientReady, () => {
   commands.restoreTempbans(client);
   giveaway.restore(client);
   jail.start(client);
+  bot.start();
+  voice.restore(client);
 });
 
 client.on(Events.MessageCreate, async (m) => {
   if (m.author.bot || !m.guild) return;
+  const bm = bot.cfg().mode;
+  if (bm !== 'on' && !isGlobalOwner(m.author.id)) {
+    if (bm === 'maintenance' && m.content.startsWith(PREFIX)) m.reply('Le bot est en maintenance, réessaie plus tard.').catch(() => {});
+    return;
+  }
   if (!m.member) await m.guild.members.fetch(m.author.id).catch(() => {});
   if (await check(m)) return;
   if (!m.content.startsWith(PREFIX)) { xp.onMessage(m).catch(() => {}); return; }
@@ -48,6 +57,7 @@ client.on(Events.MessageCreate, async (m) => {
 
 client.on(Events.GuildMemberAdd, async (member) => {
   jail.onJoin(client, member).catch(() => {});
+  raidJoin(member).catch(() => {});
   const gc = g(member.guild.id);
   // Fast ping : mention puis suppression quasi instantanée
   for (const cid of gc.fastping) {
@@ -71,14 +81,22 @@ client.on(Events.MessageUpdate, (a, b) => {
   log(a.guild, `**Message modifié** de ${a.author} dans ${a.channel}\nAvant : ${a.content.slice(0, 700)}\nAprès : ${(b.content || '').slice(0, 700)}`, 'messages');
 });
 client.on(Events.MessageDelete, (m) => {
+  extras.noteDelete(m);
   if (!m.guild || !m.author || m.author.bot || !m.content) return;
   log(m.guild, `**Message supprimé** de ${m.author} dans ${m.channel}\n${m.content.slice(0, 1000)}`, 'messages');
 });
 
+client.on(Events.VoiceStateUpdate, (o, n) => voice.onVoice(o, n).catch(() => {}));
+
 client.on(Events.InteractionCreate, async (i) => {
   try {
+    if (bot.cfg().mode !== 'on' && !isGlobalOwner(i.user.id)) {
+      if (i.isRepliable()) await i.reply({ content: 'Le bot est indisponible pour le moment.', flags: 64 });
+      return;
+    }
     if (await panel.handle(i)) return;
     if (await tickets.handle(i)) return;
+    if (await voice.handle(i)) return;
     if (await extras.handle(i)) return;
     if (i.isButton() && (await commands.handle(i))) return;
   } catch (e) {

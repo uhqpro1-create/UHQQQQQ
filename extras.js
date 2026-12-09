@@ -1,11 +1,14 @@
 const { ButtonStyle, AttachmentBuilder, EmbedBuilder, ChannelType, MessageFlags } = require('discord.js');
-const { g } = require('./db');
+const { g, save } = require('./db');
 const { card, msg, info, row, btn, styled, del, color, footer, EPH } = require('./ui');
-const { can, isOwner } = require('./perms');
+const { can, isOwner, isGlobalOwner } = require('./perms');
+const bot = require('./bot');
 const giveaway = require('./giveaway');
 const xp = require('./xp');
 const tk = require('./tickets');
 const keys = require('./keys');
+const rolepanel = require('./rolepanel');
+const avis = require('./avis');
 
 const denied = (m) => m.reply(info('Tu ne peux pas utiliser cette commande.')).then((s) => del(s, 5000)).catch(() => {});
 
@@ -14,10 +17,48 @@ function welcomeText(member) {
   return gc.welcome.message.replace(/{user}/g, `${member}`).replace(/{server}/g, member.guild.name).replace(/{count}/g, member.guild.memberCount);
 }
 
+const snipes = new Map();
+function noteDelete(m) {
+  if (!m.guild || !m.author || m.author.bot || !m.content) return;
+  snipes.set(m.channel.id, { author: m.author.id, content: m.content.slice(0, 1500), at: Date.now() });
+}
+
 async function run(m, cmd, args) {
   const gc = g(m.guild.id);
 
   if (['level', 'niveau', 'top', 'leaderboard'].includes(cmd)) return xp.run(m, cmd === 'niveau' ? 'level' : cmd, args);
+  if (cmd === 'rolepanel') {
+    if (!can(m.member, 'rolepanel')) return denied(m);
+    const ok = await rolepanel.send(m.channel);
+    if (!ok) return m.reply(info('Choisis d\'abord des rôles dans `+panel` (page Panel de rôles).'));
+    return m.delete().catch(() => {});
+  }
+
+  if (cmd === 'avis') {
+    if (!can(m.member, 'avis')) return denied(m);
+    await avis.sendPanel(m.channel);
+    return m.delete().catch(() => {});
+  }
+
+  if (cmd === 'snipe') {
+    if (!can(m.member, 'snipe')) return denied(m);
+    const s = snipes.get(m.channel.id);
+    if (!s) return m.reply(info('Aucun message supprimé récemment ici.'));
+    return m.reply(info(`## Dernier message supprimé\nDe <@${s.author}> <t:${Math.floor(s.at / 1000)}:R>\n${s.content}`));
+  }
+
+  if (cmd === 'statut' || cmd === 'stream') {
+    if (!isGlobalOwner(m.author.id)) return denied(m);
+    const b = bot.cfg();
+    let text = args.trim();
+    const um = text.match(/(https?:\/\/(?:www\.)?(?:twitch\.tv|youtube\.com)\/\S+)\s*$/i);
+    if (um) { b.url = um[1]; text = text.slice(0, um.index).trim(); }
+    if (!text) return m.reply(info('Utilisation : `+statut <texte>` ou `+stream <texte> [lien twitch/youtube]`'));
+    b.status = text.slice(0, 120); b.type = cmd === 'stream' ? 'streaming' : 'playing'; b.mode = 'on';
+    save(); bot.applyPresence();
+    return m.reply(info(`Statut mis à jour : ${bot.TYPES[b.type][0]} ${b.status}`));
+  }
+
   if (cmd === 'keyp' || cmd === 'keya') return keys.run(m, cmd);
 
   if (cmd === 'attente') {
@@ -111,6 +152,8 @@ async function run(m, cmd, args) {
 
 async function handle(i) {
   if (await keys.handle(i)) return true;
+  if (await rolepanel.handle(i)) return true;
+  if (await avis.handle(i)) return true;
   if (await giveaway.handle(i)) return true;
   if (i.isButton() && i.customId === 'vf:go') {
     const gc = g(i.guild.id);
@@ -122,4 +165,4 @@ async function handle(i) {
   return false;
 }
 
-module.exports = { run, handle, welcomeText };
+module.exports = { run, handle, welcomeText, noteDelete };

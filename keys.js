@@ -61,15 +61,6 @@ function adminView(guild, st) {
   return msg(card({ title: 'Keys : administration', body, rows }));
 }
 
-// ---------- Ticket de validation ----------
-function ticketCard(uid, key, status) {
-  const label = { pending: 'En attente de validation', validated: 'Validée', refused: 'Refusée' }[status];
-  const rows = status === 'pending'
-    ? [row(btn('ky:ok', 'Valider', BS.Success), btn('ky:no', 'Refuser', BS.Danger), btn('ky:close', 'Fermer'))]
-    : [row(btn('ky:close', 'Fermer'))];
-  return msg(card({ title: 'Validation de key', body: `**Membre** : <@${uid}>\n**Key** : \`${key}\`\n**Statut** : ${label}`, rows }));
-}
-
 async function dm(client, uid, text) {
   const u = await client.users.fetch(uid).catch(() => null);
   if (u) await u.send(info(text)).catch(() => {});
@@ -98,65 +89,26 @@ async function handle(i) {
   if (id === 'ky:vmodal') {
     const key = i.fields.getTextInputValue('key').trim().toUpperCase();
     const k = find(gc, key);
-    if (!k || k.owner !== i.user.id) {
-      log(i.guild, `**Key refusée** : ${i.user} a essayé une key invalide ou qui n'est pas la sienne.`, 'keys');
-      await i.reply(info('Cette key est invalide ou ne t\'est pas attribuée.', EPH));
+    if (!k) {
+      log(i.guild, `**Key refusée** : ${i.user} a essayé une key qui n'existe pas.`, 'keys');
+      await i.reply(info('Cette key n\'existe pas.', EPH));
+      return true;
+    }
+    if (k.owner && k.owner !== i.user.id) {
+      log(i.guild, `**Key refusée** : ${i.user} a essayé la key \`${k.key}\` attribuée à <@${k.owner}>.`, 'keys');
+      await i.reply(info('Cette key est attribuée à une autre personne.', EPH));
       return true;
     }
     if (k.status === 'validated') { await i.reply(info('Cette key est déjà validée.', EPH)); return true; }
-    const ex = i.guild.channels.cache.find((c) => c.topic === `key:${i.user.id}:${k.key}`);
-    if (ex) { await i.reply(info(`Ta demande est déjà en cours : ${ex}`, EPH)); return true; }
 
-    await i.deferReply({ flags: EPH });
-    const allow = [P.ViewChannel, P.SendMessages, P.ReadMessageHistory, P.AttachFiles];
-    const roles = gc.keys.adminRoles.filter((r) => i.guild.roles.cache.has(r));
-    const overwrites = [
-      { id: i.guild.id, deny: [P.ViewChannel] },
-      { id: i.user.id, allow },
-      { id: i.client.user.id, allow: [...allow, P.ManageChannels] },
-      ...roles.map((r) => ({ id: r, allow }))
-    ];
-    const parent = gc.keys.category && i.guild.channels.cache.has(gc.keys.category) ? gc.keys.category : (i.channel?.parentId || null);
-    const ch = await i.guild.channels.create({
-      name: `key-${i.user.username}`.toLowerCase().replace(/[^a-z0-9-_]/g, '').slice(0, 90) || 'key',
-      type: ChannelType.GuildText, parent, topic: `key:${i.user.id}:${k.key}`, permissionOverwrites: overwrites
-    });
-    k.status = 'pending'; save();
-    const ping = await ch.send({ content: `${i.user} ${roles.map((r) => `<@&${r}>`).join(' ')}`, allowedMentions: { users: [i.user.id], roles } }).catch(() => null);
-    await ch.send(ticketCard(i.user.id, k.key, 'pending'));
-    if (ping) setTimeout(() => ping.delete().catch(() => {}), 2000);
-    log(i.guild, `**Key envoyée** : ${i.user} a envoyé \`${k.key}\` pour validation (${ch})`, 'keys');
-    await i.editReply({ content: `Ta demande est envoyée au staff : ${ch}` });
-    return true;
-  }
-
-  // ----- staff dans le ticket de validation -----
-  if (['ky:ok', 'ky:no', 'ky:close'].includes(id)) {
-    if (!isKeyAdmin(i.member)) { await deny(); return true; }
-    const [, uid, key] = (i.channel.topic || '').split(':');
-    const k = find(gc, key);
-    if (id === 'ky:ok' || id === 'ky:no') {
-      if (!k) { await i.reply({ content: 'Key introuvable.', flags: EPH }); return true; }
-      if (id === 'ky:ok') {
-        k.status = 'validated'; k.validatedAt = Date.now(); save();
-        await i.update(ticketCard(uid, key, 'validated'));
-        if (gc.keys.rewardRole && i.guild.roles.cache.has(gc.keys.rewardRole)) {
-          const mem = await i.guild.members.fetch(uid).catch(() => null);
-          if (mem) await mem.roles.add(gc.keys.rewardRole).catch(() => {});
-        }
-        dm(i.client, uid, `Ta key \`${key}\` a été **validée** sur ${i.guild.name}.`);
-        log(i.guild, `**Key validée** : \`${key}\` de <@${uid}> par ${i.user}`, 'keys');
-      } else {
-        k.status = 'none'; save();
-        await i.update(ticketCard(uid, key, 'refused'));
-        dm(i.client, uid, `Ta key \`${key}\` a été **refusée** sur ${i.guild.name}.`);
-        log(i.guild, `**Key refusée** : \`${key}\` de <@${uid}> par ${i.user}`, 'keys');
-      }
-      return true;
+    const claimed = !k.owner;
+    k.owner = i.user.id; k.status = 'validated'; k.validatedAt = Date.now(); save();
+    let roleGiven = false;
+    if (gc.keys.rewardRole && i.guild.roles.cache.has(gc.keys.rewardRole)) {
+      roleGiven = await i.member.roles.add(gc.keys.rewardRole).then(() => true).catch(() => false);
     }
-    if (k && k.status === 'pending') { k.status = 'none'; save(); }
-    await i.reply(info('Fermeture du ticket...'));
-    setTimeout(() => i.channel.delete().catch(() => {}), 3000);
+    log(i.guild, `**Key validée** : \`${k.key}\` par ${i.user}${claimed ? ' (key libre, attribuée à cette personne)' : ''}`, 'keys');
+    await i.reply(info(`Ta key \`${k.key}\` est **validée**.${roleGiven ? ' Ton rôle t\'a été donné.' : ''}`, EPH));
     return true;
   }
 
