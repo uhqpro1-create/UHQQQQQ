@@ -7,7 +7,7 @@ const { log } = require('./logs');
 
 const PAGE = 10;
 const state = new Map(); // id du message admin -> { page, sel }
-const STATUS = { none: 'non validée', pending: 'en attente', validated: 'validée' };
+const STATUS = { none: 'not validated', pending: 'pending', validated: 'validated' };
 const find = (gc, key) => gc.keys.list.find((x) => x.key === key);
 
 const defaultRoles = (gc) => (gc.keys.rewardRoles && gc.keys.rewardRoles.length ? gc.keys.rewardRoles : (gc.keys.rewardRole ? [gc.keys.rewardRole] : []));
@@ -54,7 +54,7 @@ function publicView(guild) {
   const p = g(guild.id).keys.panel;
   return msg(card({
     title: p.title, body: p.message, image: p.image, footer: false,
-    rows: [row(btn('ky:validate', 'Valider ma key', BS.Primary), btn('ky:view', 'Voir ma key'))]
+    rows: [row(btn('ky:validate', 'Validate my key', BS.Primary), btn('ky:view', 'View my key'))]
   }));
 }
 
@@ -111,13 +111,13 @@ async function handle(i) {
   if (id === 'ky:view') {
     const mine = gc.keys.list.filter((k) => k.owner === i.user.id);
     const text = mine.length
-      ? '## Tes keys\n' + mine.map((k) => `\`${k.key}\` : ${STATUS[k.status]}${k.status === 'validated' && k.validatedAt ? ` (<t:${Math.floor(k.validatedAt / 1000)}:R>)` : ''}`).join('\n')
-      : 'Aucune key ne t\'est attribuée.';
+      ? '## Your keys\n' + mine.map((k) => `\`${k.key}\` : ${STATUS[k.status]}${k.status === 'validated' && k.validatedAt ? ` (<t:${Math.floor(k.validatedAt / 1000)}:R>)` : ''}`).join('\n')
+      : 'No key is assigned to you.';
     await i.reply(info(text, EPH));
     return true;
   }
   if (id === 'ky:validate') {
-    await i.showModal(modal('ky:vmodal', 'Valider ma key', [{ id: 'key', label: 'Ta key', required: true, max: 30 }]));
+    await i.showModal(modal('ky:vmodal', 'Validate my key', [{ id: 'key', label: 'Your key', required: true, max: 30 }]));
     return true;
   }
   if (id === 'ky:vmodal') {
@@ -125,22 +125,22 @@ async function handle(i) {
     const k = find(gc, key);
     if (!k) {
       log(i.guild, `**Key refusée** : ${i.user} a essayé une key qui n'existe pas.`, 'keys');
-      await i.reply(info('Cette key n\'existe pas.', EPH));
+      await i.reply(info('This key does not exist.', EPH));
       return true;
     }
     if (k.owner && k.owner !== i.user.id) {
       log(i.guild, `**Key refusée** : ${i.user} a essayé la key \`${k.key}\` attribuée à <@${k.owner}>.`, 'keys');
-      await i.reply(info('Cette key est attribuée à une autre personne.', EPH));
+      await i.reply(info('This key is assigned to someone else.', EPH));
       return true;
     }
-    if (k.status === 'validated') { await i.reply(info('Cette key est déjà validée.', EPH)); return true; }
+    if (k.status === 'validated') { await i.reply(info('This key is already validated.', EPH)); return true; }
 
     const claimed = !k.owner;
     k.owner = i.user.id; k.status = 'validated'; k.validatedAt = Date.now(); save();
     const given = await grantRoles(i.guild, i.member, k, gc);
     if (!given.length) log(i.guild, `**Key sans rôle** : \`${k.key}\` validée par ${i.user} mais aucun rôle n'a pu être donné (rôles non réglés ou rôle du bot trop bas).`, 'keys');
     log(i.guild, `**Key validée** : \`${k.key}\` par ${i.user}${claimed ? ' (key libre, attribuée à cette personne)' : ''}`, 'keys');
-    await i.reply(info(`Ta key \`${k.key}\` est **validée**.${given.length ? ` Rôle${given.length > 1 ? 's' : ''} : ${given.map((r) => `<@&${r}>`).join(' ')}` : ''}`, EPH));
+    await i.reply(info(`Your key \`${k.key}\` is **validated**.${given.length ? ` Role${given.length > 1 ? 's' : ''}: ${given.map((r) => `<@&${r}>`).join(' ')}` : ''}`, EPH));
     return true;
   }
 

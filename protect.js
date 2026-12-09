@@ -14,9 +14,9 @@ async function check(msg) {
   if (m.roles.cache.some((r) => gc.protectedRoles.includes(r.id))) return false;
 
   let reason = null;
-  if (p.invites && /(discord\.gg|discord(app)?\.com\/invite)\/\S+/i.test(msg.content)) reason = 'Invitation Discord';
-  else if (p.links && /https?:\/\/\S+/i.test(msg.content)) reason = 'Lien';
-  else if (p.mentions && msg.mentions.users.size + msg.mentions.roles.size >= 5) reason = 'Mentions en masse';
+  if (p.invites && /(discord\.gg|discord(app)?\.com\/invite)\/\S+/i.test(msg.content)) reason = 'Discord invite';
+  else if (p.links && /https?:\/\/\S+/i.test(msg.content)) reason = 'Link';
+  else if (p.mentions && msg.mentions.users.size + msg.mentions.roles.size >= 5) reason = 'Mass mentions';
   else if (p.spam) {
     const key = `${msg.guild.id}:${msg.author.id}`;
     const now = Date.now();
@@ -28,8 +28,8 @@ async function check(msg) {
   if (!reason) return false;
 
   await msg.delete().catch(() => {});
-  if (reason === 'Spam' || reason === 'Mentions en masse') await m.timeout(5 * 60 * 1000, reason).catch(() => {});
-  const w = await msg.channel.send(info(`${msg.author}, message supprimé : **${reason}**.`)).catch(() => null);
+  if (reason === 'Spam' || reason === 'Mass mentions') await m.timeout(5 * 60 * 1000, reason).catch(() => {});
+  const w = await msg.channel.send(info(`${msg.author}, message deleted: **${reason}**.`)).catch(() => null);
   if (w) del(w, 5000);
   log(msg.guild, `**Protection** : ${msg.author} (${msg.author.id}), motif : **${reason}**`, 'protect');
   return true;

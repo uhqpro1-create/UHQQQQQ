@@ -9,11 +9,11 @@ const parseDur = (s) => { const x = /^(\d+)(s|m|h|d)$/i.exec(s || ''); return x 
 function view(gw) {
   const ts = Math.floor(gw.end / 1000);
   const body = gw.ended
-    ? `Terminé.\nGagnant(s) : ${gw.winnersList?.length ? gw.winnersList.map((u) => `<@${u}>`).join(' ') : '*aucun*'}\nParticipants : **${gw.entries.length}**`
-    : `Fin : <t:${ts}:R>\nGagnant(s) : **${gw.winners}**\nParticipants : **${gw.entries.length}**\nOrganisé par <@${gw.host}>`;
+    ? `Ended.\nWinner(s): ${gw.winnersList?.length ? gw.winnersList.map((u) => `<@${u}>`).join(' ') : '*none*'}\nEntries: **${gw.entries.length}**`
+    : `Ends: <t:${ts}:R>\nWinner(s): **${gw.winners}**\nEntries: **${gw.entries.length}**\nHosted by <@${gw.host}>`;
   return msg(card({
     title: `Giveaway : ${gw.prize}`, body,
-    rows: [row(btn('gw:join', 'Participer', ButtonStyle.Primary).setDisabled(gw.ended))]
+    rows: [row(btn('gw:join', 'Join', ButtonStyle.Primary).setDisabled(gw.ended))]
   }));
 }
 
@@ -29,8 +29,8 @@ async function finish(client, gw, reroll = false) {
   const m = await ch.messages.fetch(gw.id).catch(() => null);
   if (m) await m.edit(view(gw)).catch(() => {});
   const text = gw.winnersList.length
-    ? `Félicitations ${gw.winnersList.map((u) => `<@${u}>`).join(' ')}, vous gagnez **${gw.prize}** !`
-    : `Personne n'a participé au giveaway **${gw.prize}**.`;
+    ? `Congratulations ${gw.winnersList.map((u) => `<@${u}>`).join(' ')}, you won **${gw.prize}**!`
+    : `Nobody entered the **${gw.prize}** giveaway.`;
   await ch.send({ ...info(text), allowedMentions: { users: gw.winnersList } }).catch(() => {});
 }
 
@@ -43,10 +43,10 @@ function schedule(client, gw) {
 
 async function run(m, cmd, args) {
   if (cmd === 'giveaway') {
-    if (!can(m.member, 'giveaway')) return m.reply(info('Tu ne peux pas utiliser cette commande.'));
+    if (!can(m.member, 'giveaway')) return m.reply(info('You cannot use this command.'));
     const [d, w, ...rest] = args.trim().split(/\s+/);
     const dur = parseDur(d), winners = parseInt(w, 10), prize = rest.join(' ');
-    if (!dur || !winners || winners < 1 || !prize) return m.reply(info('Utilisation : `+giveaway <durée> <gagnants> <lot>`\nExemple : `+giveaway 10m 1 Nitro` (s, m, h, d)'));
+    if (!dur || !winners || winners < 1 || !prize) return m.reply(info('Usage: `+giveaway <duration> <winners> <prize>`\nExample: `+giveaway 10m 1 Nitro` (s, m, h, d)'));
     const gw = { id: null, channel: m.channel.id, guild: m.guild.id, end: Date.now() + dur, winners, prize: prize.slice(0, 200), host: m.author.id, entries: [], ended: false };
     const sent = await m.channel.send(view(gw));
     gw.id = sent.id;
@@ -56,10 +56,10 @@ async function run(m, cmd, args) {
     return m.delete().catch(() => {});
   }
   if (cmd === 'reroll') {
-    if (!can(m.member, 'giveaway')) return m.reply(info('Tu ne peux pas utiliser cette commande.'));
+    if (!can(m.member, 'giveaway')) return m.reply(info('You cannot use this command.'));
     const id = (args.match(/\d{17,20}/) || [])[0];
     const gw = db.giveaways.find((x) => x.id === id && x.guild === m.guild.id);
-    if (!gw || !gw.ended) return m.reply(info('Giveaway terminé introuvable. Utilisation : `+reroll <id du message>`'));
+    if (!gw || !gw.ended) return m.reply(info('Ended giveaway not found. Usage: `+reroll <message id>`'));
     return finish(m.client, gw, true);
   }
 }
@@ -67,12 +67,12 @@ async function run(m, cmd, args) {
 async function handle(i) {
   if (i.customId !== 'gw:join') return false;
   const gw = db.giveaways.find((x) => x.id === i.message.id);
-  if (!gw || gw.ended) { await i.reply({ content: 'Ce giveaway est terminé.', flags: EPH }); return true; }
+  if (!gw || gw.ended) { await i.reply({ content: 'This giveaway has ended.', flags: EPH }); return true; }
   const has = gw.entries.includes(i.user.id);
   gw.entries = has ? gw.entries.filter((x) => x !== i.user.id) : [...gw.entries, i.user.id];
   save();
   await i.update(view(gw));
-  await i.followUp({ content: has ? 'Participation retirée.' : 'Participation enregistrée.', flags: EPH });
+  await i.followUp({ content: has ? 'Entry removed.' : 'Entry registered.', flags: EPH });
   return true;
 }
 

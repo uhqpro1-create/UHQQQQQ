@@ -35,7 +35,7 @@ function panelView(guild) {
   const opts = optionsOf(t);
   let r;
   if (t.mode === 'menu') {
-    const s = new StringSelectMenuBuilder().setCustomId('tk:menu').setPlaceholder('Choisis le type de ticket');
+    const s = new StringSelectMenuBuilder().setCustomId('tk:menu').setPlaceholder('Choose the ticket type');
     opts.slice(0, 25).forEach((o, idx) => s.addOptions({ label: o.slice(0, 100), value: String(idx) }));
     r = row(s);
   } else {
@@ -45,16 +45,16 @@ function panelView(guild) {
 }
 const sendPanel = (channel) => channel.send(panelView(channel.guild));
 
-const STATE_LABEL = { open: 'Ouvert', wait: 'En attente', prog: 'En cours' };
+const STATE_LABEL = { open: 'Open', wait: 'Waiting', prog: 'In progress' };
 const ticketCard = (label, state, role) => msg(card({
-  title: `Ticket : ${label}`,
+  title: `Ticket: ${label}`,
   body: [
-    `**Statut** : ${STATE_LABEL[state]}`,
-    state === 'wait' ? 'Le staff revient vers toi dès que possible.'
-      : state === 'prog' ? 'Le staff s\'occupe de ton ticket.'
-      : `Explique ta demande, ${role ? `<@&${role}>` : 'le staff'} va te répondre.`
+    `**Status**: ${STATE_LABEL[state]}`,
+    state === 'wait' ? 'The staff will get back to you as soon as possible.'
+      : state === 'prog' ? 'The staff is handling your ticket.'
+      : `Explain your request, ${role ? `<@&${role}>` : 'the staff'} will answer you.`
   ].join('\n'),
-  rows: [row(btn('tk:close', 'Fermer', ButtonStyle.Danger), btn('tk:rename', 'Renommer'), btn('tk:wait', state === 'wait' ? 'Reprendre' : 'En attente'))]
+  rows: [row(btn('tk:close', 'Close', ButtonStyle.Danger), btn('tk:rename', 'Rename'), btn('tk:wait', state === 'wait' ? 'Resume' : 'Put on hold'))]
 }));
 
 const notify = (ch, uid, text) => ch.send({ ...info(text), allowedMentions: { users: [uid] } }).catch(() => {});
@@ -88,7 +88,7 @@ async function onMessage(m) {
   if (!m.member || !isStaff(m.member, gc, p.label)) return;
   busy.add(ch.id);
   try {
-    if (p.state === 'wait') await notify(ch, p.uid, `<@${p.uid}> le staff a répondu, ton ticket est **en cours**.`);
+    if (p.state === 'wait') await notify(ch, p.uid, `<@${p.uid}> the staff has replied, your ticket is now **in progress**.`);
     await setState(ch, gc, p, 'prog', null);
     log(m.guild, `**Ticket en cours** : ${ch} (${m.author} a répondu)`, 'tickets');
   } finally { busy.delete(ch.id); }
@@ -105,7 +105,7 @@ async function transcript(ch) {
   }
   return out.reverse().map((m) => {
     const files = m.attachments.size ? ' ' + [...m.attachments.values()].map((a) => a.url).join(' ') : '';
-    const body = m.content || (m.components.length ? '[panel du bot]' : '');
+    const body = m.content || (m.components.length ? '[bot panel]' : '');
     return `[${new Date(m.createdTimestamp).toISOString()}] ${m.author.tag}: ${body}${files}`;
   }).join('\n');
 }
@@ -116,7 +116,7 @@ async function openTicket(i, idx) {
   const opts = optionsOf(t);
   const label = (opts[idx] || opts[0]).replace(/:/g, '-');
   const existing = i.guild.channels.cache.find((c) => c.topic && c.topic.startsWith(`ticket:${i.user.id}:`));
-  if (existing) return i.reply({ content: `Tu as déjà un ticket : ${existing}`, flags: EPH });
+  if (existing) return i.reply({ content: `You already have a ticket: ${existing}`, flags: EPH });
   await i.deferReply({ flags: EPH });
 
   const role = roleFor(gc, label);
@@ -141,7 +141,7 @@ async function openTicket(i, idx) {
   await ch.setTopic(topicOf(i.user.id, label, 'open', cardMsg.id)).catch(() => {});
   if (ping) setTimeout(() => ping.delete().catch(() => {}), 2000);
   log(i.guild, `**Ticket ouvert** : ${ch} par ${i.user} (${label})`, 'tickets');
-  return i.editReply({ content: `Ticket créé : ${ch}` });
+  return i.editReply({ content: `Ticket created: ${ch}` });
 }
 
 async function handle(i) {
@@ -157,39 +157,39 @@ async function handle(i) {
   const ch = i.channel;
   const p = parse(ch);
   const { uid, label } = p;
-  if (!isStaff(i.member, gc, label)) { await i.reply({ content: 'Réservé au staff.', flags: EPH }); return true; }
+  if (!isStaff(i.member, gc, label)) { await i.reply({ content: 'Staff only.', flags: EPH }); return true; }
   const role = roleFor(gc, label);
 
   if (id === 'tk:wait') {
     const next = p.state === 'wait' ? 'prog' : 'wait';
     await setState(ch, gc, p, next, i);
     await notify(ch, uid, next === 'wait'
-      ? `Ticket mis en attente par ${i.user}. <@${uid}> merci de patienter.`
-      : `Ticket repris en charge par ${i.user}. <@${uid}> ton ticket est **en cours**.`);
+      ? `Ticket put on hold by ${i.user}. <@${uid}> please be patient.`
+      : `Ticket taken over by ${i.user}. <@${uid}> your ticket is now **in progress**.`);
     log(i.guild, `**Ticket ${next === 'wait' ? 'en attente' : 'en cours'}** : ${ch} par ${i.user}`, 'tickets');
     return true;
   }
   if (id === 'tk:rename') {
-    await i.showModal(modal('tk:rename_modal', 'Renommer le ticket', [{ id: 'name', label: 'Nouveau nom', required: true, max: 90 }]));
+    await i.showModal(modal('tk:rename_modal', 'Rename the ticket', [{ id: 'name', label: 'New name', required: true, max: 90 }]));
     return true;
   }
   if (id === 'tk:rename_modal') {
     const clean = i.fields.getTextInputValue('name').trim().toLowerCase().replace(/[^a-z0-9-_]/g, '-').replace(/^(attente|encours)-/, '') || 'ticket';
-    await i.reply({ content: 'Ticket renommé.', flags: EPH });
+    await i.reply({ content: 'Ticket renamed.', flags: EPH });
     ch.setName(prefixed(clean, p.state)).catch(() => {});
     return true;
   }
   if (id === 'tk:close') {
-    if (closing.has(ch.id)) { await i.reply({ content: 'Fermeture déjà en cours.', flags: EPH }); return true; }
+    if (closing.has(ch.id)) { await i.reply({ content: 'Already closing.', flags: EPH }); return true; }
     closing.add(ch.id);
-    await i.reply(info('Fermeture du ticket, transcript en cours...'));
+    await i.reply(info('Closing the ticket, generating transcript...'));
     const text = await transcript(ch);
     const name = `transcript-${ch.name}.txt`;
     log(i.guild, `**Ticket fermé** : #${ch.name} (${label}) par ${i.user}, ouvert par <@${uid}>`, 'tickets');
     await logFile(i.guild, 'tickets', name, text);
     if (gc.ticket.dm) {
       const u = await i.client.users.fetch(uid).catch(() => null);
-      if (u) await u.send({ content: `Transcript de ton ticket **${label}** sur ${i.guild.name}.`, files: [new AttachmentBuilder(Buffer.from(text || 'Aucun message.', 'utf8'), { name })] }).catch(() => {});
+      if (u) await u.send({ content: `Transcript of your **${label}** ticket on ${i.guild.name}.`, files: [new AttachmentBuilder(Buffer.from(text || 'No messages.', 'utf8'), { name })] }).catch(() => {});
     }
     setTimeout(() => ch.delete().catch(() => {}), 3000);
     return true;

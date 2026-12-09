@@ -40,19 +40,19 @@ const sorted = (gid) => Object.entries(db.xp[gid] || {}).sort((x, y) => y[1].xp 
 
 async function run(m, cmd) {
   const gc = g(m.guild.id);
-  if (!gc.xp.on) return m.reply(info('Le système de niveaux est désactivé (voir `+panel`, page Niveaux).'));
+  if (!gc.xp.on) return m.reply(info('The level system is disabled.'));
   if (cmd === 'top' || cmd === 'leaderboard') {
     const top = sorted(m.guild.id).slice(0, 10);
-    if (!top.length) return m.reply(info('Personne n\'a encore d\'XP.'));
-    return m.reply(info('## Classement\n' + top.map(([id, u], k) => `**${k + 1}.** <@${id}> : niveau **${levelOf(u.xp).level}** (${u.xp} XP)`).join('\n')));
+    if (!top.length) return m.reply(info('Nobody has any XP yet.'));
+    return m.reply(info('## Leaderboard\n' + top.map(([id, u], k) => `**${k + 1}.** <@${id}> (level **${levelOf(u.xp).level}** (${u.xp} XP)`).join('\n')));
   }
   const u = m.mentions.users.first() || m.author;
   const data = (db.xp[m.guild.id] || {})[u.id] || { xp: 0 };
   const l = levelOf(data.xp);
   const pos = sorted(m.guild.id).findIndex(([id]) => id === u.id) + 1;
   return m.reply(msg(card({
-    title: `Niveau de ${u.username}`,
-    body: `**Niveau** : ${l.level}\n**XP** : ${l.into} / ${l.next}\n${bar(l.into, l.next)}\n**Classement** : ${pos ? `#${pos}` : '*aucun*'}  |  **XP total** : ${data.xp}`
+    title: `${u.username}'s level`,
+    body: `**Level**: ${l.level}\n**XP**: ${l.into} / ${l.next}\n${bar(l.into, l.next)}\n**Rank**: ${pos ? `#${pos}` : '*none*'}  |  **Total XP**: ${data.xp}`
   })));
 }
 

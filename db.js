@@ -41,19 +41,46 @@ const defaults = () => ({
   logTypes: { mod: true, members: true, messages: true, tickets: true, protect: true, jail: true, keys: true },
   protect: { spam: false, invites: false, links: false, mentions: false, raid: false },
   perms: {}, rankRoles: [], style: 'v2',
-  welcome: { on: false, channel: null, message: 'Bienvenue {user} sur **{server}** !' },
+  welcome: { on: false, channel: null, message: 'Welcome {user} to **{server}**!' },
   autorole: [], fastping: [], verifyRole: null, verifyRoles: [], verifyRemove: [],
-  verify: { title: 'Vérification', message: 'Clique sur le bouton pour accéder au serveur.', image: null, label: 'Se vérifier' },
-  keys: { list: [], adminRoles: [], rewardRole: null, rewardRoles: [], category: null, panel: { title: 'Validation de key', message: 'Entre ta key avec **Valider ma key** : elle est validée tout de suite. Clique sur **Voir ma key** pour consulter tes keys.', image: null } },
-  xp: { on: false, rate: 15, cooldown: 60, channel: null, message: 'GG {user}, tu passes niveau {level} !', rewards: {} },
+  verify: { title: 'Verification', message: 'Click the button to access the server.', image: null, label: 'Verify' },
+  keys: { list: [], adminRoles: [], rewardRole: null, rewardRoles: [], category: null, panel: { title: 'Key validation', message: 'Enter your key with **Validate my key**: it is validated instantly. Click **View my key** to see your keys.', image: null } },
+  xp: { on: false, rate: 15, cooldown: 60, channel: null, message: 'GG {user}, you reached level {level}!', rewards: {} },
   jail: { on: false, guilds: [], role: null, auto: true },
-  vocal: { channel: null, category: null, name: 'Vocal de {user}' },
-  rolepanel: { mode: 'buttons', exclusive: false, roles: [], title: 'Choisis tes rôles', message: 'Clique pour obtenir ou retirer un rôle.', image: null },
-  avis: { channel: null, title: 'Ton avis compte', message: 'Clique sur le bouton pour laisser un avis. Il sera publié en direct.', image: null, count: 0, sum: 0 },
-  ticket: { types: {}, mode: 'buttons', title: 'Support', message: 'Clique ci-dessous pour ouvrir un ticket.', image: null, category: null, staffRole: null, options: ['Support'], dm: false }
+  vocal: { channel: null, category: null, name: "{user}'s voice" },
+  rolepanel: { mode: 'buttons', exclusive: false, roles: [], title: 'Choose your roles', message: 'Click to get or remove a role.', image: null },
+  avis: { channel: null, title: 'Your opinion matters', message: 'Click the button to leave a review. It will be posted live.', image: null, count: 0, sum: 0 },
+  ticket: { types: {}, mode: 'buttons', title: 'Support', message: 'Click below to open a ticket.', image: null, category: null, staffRole: null, options: ['Support'], dm: false }
 });
 
+// Anciens textes par défaut en français -> anglais (les textes modifiés à la main ne sont pas touchés)
+const OLD = {
+  'Clique ci-dessous pour ouvrir un ticket.': 'Click below to open a ticket.',
+  'Bienvenue {user} sur **{server}** !': 'Welcome {user} to **{server}**!',
+  'Vérification': 'Verification',
+  'Clique sur le bouton pour accéder au serveur.': 'Click the button to access the server.',
+  'Se vérifier': 'Verify',
+  'Validation de key': 'Key validation',
+  'GG {user}, tu passes niveau {level} !': 'GG {user}, you reached level {level}!',
+  'Choisis tes rôles': 'Choose your roles',
+  'Clique pour obtenir ou retirer un rôle.': 'Click to get or remove a role.',
+  'Ton avis compte': 'Your opinion matters',
+  'Clique sur le bouton pour laisser un avis. Il sera publié en direct.': 'Click the button to leave a review. It will be posted live.',
+  'Vocal de {user}': "{user}'s voice"
+};
+const OLD_KEYS = /^Entre ta key avec \*\*Valider ma key\*\*/;
+function migrate(o) {
+  for (const k of Object.keys(o)) {
+    const v = o[k];
+    if (typeof v === 'string') {
+      if (OLD[v]) o[k] = OLD[v];
+      else if (OLD_KEYS.test(v)) o[k] = 'Enter your key with **Validate my key**: it is validated instantly. Click **View my key** to see your keys.';
+    } else if (v && typeof v === 'object' && !Array.isArray(v) && k !== 'list') migrate(v);
+  }
+}
+let migrated = false;
 function g(id) {
+  if (!migrated) { migrated = true; for (const gid of Object.keys(db.guilds)) migrate(db.guilds[gid]); }
   const d = defaults();
   if (!db.guilds[id]) db.guilds[id] = d;
   const cur = db.guilds[id];

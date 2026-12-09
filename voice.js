@@ -4,8 +4,8 @@ const { card, msg, row, btn, modal, EPH } = require('./ui');
 const { isOwner } = require('./perms');
 
 const controlCard = () => msg(card({
-  title: 'Ton vocal', body: 'Ces boutons sont réservés au créateur du vocal.', footer: false,
-  rows: [row(btn('vc:lock', 'Verrouiller'), btn('vc:unlock', 'Déverrouiller'), btn('vc:rename', 'Renommer'), btn('vc:limit', 'Limite de places'))]
+  title: 'Your voice channel', body: 'These buttons are for the channel creator only.', footer: false,
+  rows: [row(btn('vc:lock', 'Lock'), btn('vc:unlock', 'Unlock'), btn('vc:rename', 'Rename'), btn('vc:limit', 'User limit'))]
 }));
 
 async function onVoice(oldS, newS) {
@@ -48,23 +48,23 @@ async function handle(i) {
   if (!id.startsWith('vc:')) return false;
   if (!i.guild) return true;
   const entry = db.vc[i.channel?.id];
-  if (!entry) { await i.reply({ content: 'Ce salon n\'est pas un vocal perso.', flags: EPH }); return true; }
-  if (i.user.id !== entry.owner && !isOwner(i.guild, i.user.id)) { await i.reply({ content: 'Réservé au créateur du vocal.', flags: EPH }); return true; }
+  if (!entry) { await i.reply({ content: 'This is not a custom voice channel.', flags: EPH }); return true; }
+  if (i.user.id !== entry.owner && !isOwner(i.guild, i.user.id)) { await i.reply({ content: 'Channel creator only.', flags: EPH }); return true; }
 
   if (id === 'vc:lock' || id === 'vc:unlock') {
     await i.channel.permissionOverwrites.edit(i.guild.id, { Connect: id === 'vc:lock' ? false : null }).catch(() => {});
-    await i.reply({ content: id === 'vc:lock' ? 'Vocal verrouillé.' : 'Vocal déverrouillé.', flags: EPH });
+    await i.reply({ content: id === 'vc:lock' ? 'Voice channel locked.' : 'Voice channel unlocked.', flags: EPH });
   } else if (id === 'vc:rename') {
-    await i.showModal(modal('vc:rename_modal', 'Renommer le vocal', [{ id: 'name', label: 'Nouveau nom', required: true, max: 90 }]));
+    await i.showModal(modal('vc:rename_modal', 'Rename the voice channel', [{ id: 'name', label: 'New name', required: true, max: 90 }]));
   } else if (id === 'vc:limit') {
-    await i.showModal(modal('vc:limit_modal', 'Limite de places', [{ id: 'n', label: 'Nombre de places (0 = illimité, max 99)', required: true, max: 2 }]));
+    await i.showModal(modal('vc:limit_modal', 'User limit', [{ id: 'n', label: 'User limit (0 = unlimited, max 99)', required: true, max: 2 }]));
   } else if (id === 'vc:rename_modal') {
     await i.channel.setName(i.fields.getTextInputValue('name')).catch(() => {});
-    await i.reply({ content: 'Vocal renommé.', flags: EPH });
+    await i.reply({ content: 'Voice channel renamed.', flags: EPH });
   } else if (id === 'vc:limit_modal') {
     const n = Math.min(99, Math.max(0, parseInt(i.fields.getTextInputValue('n'), 10) || 0));
     await i.channel.setUserLimit(n).catch(() => {});
-    await i.reply({ content: n ? `Limite : ${n} places.` : 'Limite retirée.', flags: EPH });
+    await i.reply({ content: n ? `Limit: ${n} users.` : 'Limit removed.', flags: EPH });
   }
   return true;
 }

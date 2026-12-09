@@ -12,7 +12,7 @@ function view(guild) {
   if (!roles.length) return null;
   let rows;
   if (rp.mode === 'menu') {
-    const s = new StringSelectMenuBuilder().setCustomId('rp:menu').setPlaceholder('Choisis tes rôles')
+    const s = new StringSelectMenuBuilder().setCustomId('rp:menu').setPlaceholder('Choose your roles')
       .setMinValues(0).setMaxValues(rp.exclusive ? 1 : roles.length)
       .addOptions(roles.map((r) => ({ label: r.name.slice(0, 100), value: r.id })));
     rows = [row(s)];
@@ -36,14 +36,14 @@ async function handle(i) {
   try {
     if (i.isButton()) {
       const role = i.guild.roles.cache.get(id.split(':')[2]);
-      if (!isSafe(role) || !rp.roles.includes(role.id)) return void (await i.editReply({ content: 'Ce rôle n\'est plus disponible.' }), true);
+      if (!isSafe(role) || !rp.roles.includes(role.id)) return void (await i.editReply({ content: 'This role is no longer available.' }), true);
       const has = i.member.roles.cache.has(role.id);
       if (!has && rp.exclusive) {
         const others = rp.roles.filter((r) => r !== role.id && i.member.roles.cache.has(r));
         if (others.length) await i.member.roles.remove(others);
       }
       await (has ? i.member.roles.remove(role.id) : i.member.roles.add(role.id));
-      await i.editReply({ content: `Rôle **${role.name}** ${has ? 'retiré' : 'ajouté'}.` });
+      await i.editReply({ content: `Role **${role.name}** ${has ? 'removed' : 'added'}.` });
     } else if (i.isStringSelectMenu()) {
       const all = i.component.options.map((o) => o.value);
       const chosen = i.values.filter((r) => rp.roles.includes(r) && isSafe(i.guild.roles.cache.get(r)));
@@ -51,10 +51,10 @@ async function handle(i) {
       const add = chosen.filter((r) => !i.member.roles.cache.has(r));
       if (remove.length) await i.member.roles.remove(remove);
       if (add.length) await i.member.roles.add(add);
-      await i.editReply({ content: 'Tes rôles sont à jour.' });
+      await i.editReply({ content: 'Your roles are up to date.' });
     }
   } catch {
-    await i.editReply({ content: 'Impossible de modifier tes rôles (mon rôle est trop bas ?).' }).catch(() => {});
+    await i.editReply({ content: 'Unable to change your roles (is my role too low?).' }).catch(() => {});
   }
   return true;
 }

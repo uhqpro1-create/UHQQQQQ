@@ -12,7 +12,7 @@ const rolepanel = require('./rolepanel');
 const avis = require('./avis');
 
 const verifyRolesOf = (gc) => (gc.verifyRoles && gc.verifyRoles.length ? gc.verifyRoles : (gc.verifyRole ? [gc.verifyRole] : []));
-const denied = (m) => m.reply(info('Tu ne peux pas utiliser cette commande.')).then((s) => del(s, 5000)).catch(() => {});
+const denied = (m) => m.reply(info('You cannot use this command.')).then((s) => del(s, 5000)).catch(() => {});
 
 function welcomeText(member) {
   const gc = g(member.guild.id);
@@ -32,7 +32,7 @@ async function run(m, cmd, args) {
   if (cmd === 'rolepanel') {
     if (!can(m.member, 'rolepanel')) return denied(m);
     const ok = await rolepanel.send(m.channel);
-    if (!ok) return m.reply(info('Choisis d\'abord des rôles dans `+panel` (page Panel de rôles).'));
+    if (!ok) return m.reply(info('Pick some roles first in `+panel` (Role panel page).'));
     return m.delete().catch(() => {});
   }
 
@@ -45,8 +45,8 @@ async function run(m, cmd, args) {
   if (cmd === 'snipe') {
     if (!can(m.member, 'snipe')) return denied(m);
     const s = snipes.get(m.channel.id);
-    if (!s) return m.reply(info('Aucun message supprimé récemment ici.'));
-    return m.reply(info(`## Dernier message supprimé\nDe <@${s.author}> <t:${Math.floor(s.at / 1000)}:R>\n${s.content}`));
+    if (!s) return m.reply(info('No recently deleted message here.'));
+    return m.reply(info(`## Last deleted message\nFrom <@${s.author}> <t:${Math.floor(s.at / 1000)}:R>\n${s.content}`));
   }
 
   if (cmd === 'statut' || cmd === 'stream') {
@@ -55,10 +55,10 @@ async function run(m, cmd, args) {
     let text = args.trim();
     const um = text.match(/(https?:\/\/(?:www\.)?(?:twitch\.tv|youtube\.com)\/\S+)\s*$/i);
     if (um) { b.url = um[1]; text = text.slice(0, um.index).trim(); }
-    if (!text) return m.reply(info('Utilisation : `+statut <texte>` ou `+stream <texte> [lien twitch/youtube]`'));
+    if (!text) return m.reply(info('Usage: `+statut <text>` or `+stream <text> [twitch/youtube link]`'));
     b.status = text.slice(0, 120); b.type = cmd === 'stream' ? 'streaming' : 'playing'; b.mode = 'on';
     save(); bot.applyPresence();
-    return m.reply(info(`Statut mis à jour : ${bot.TYPES[b.type][0]} ${b.status}`));
+    return m.reply(info(`Status updated: ${bot.TYPES[b.type][0]} ${b.status}`));
   }
 
   if (cmd === 'keyp' || cmd === 'keya') return keys.run(m, cmd);
@@ -66,8 +66,8 @@ async function run(m, cmd, args) {
   if (cmd === 'attente') {
     if (!tk.isStaff(m.member, gc)) return denied(m);
     const w = tk.waitingChannels(m.guild), p = tk.progressChannels(m.guild), all = tk.ticketChannels(m.guild);
-    const lines = w.size ? [...w.values()].map((c) => `${c} : <@${(c.topic || '').split(':')[1]}>`).join('\n') : '*aucun ticket en attente*';
-    return m.reply(info(`## Tickets en attente\n${lines}\n\n**Tickets ouverts** : ${all.size}  |  **En attente** : ${w.size}  |  **En cours** : ${p.size}`));
+    const lines = w.size ? [...w.values()].map((c) => `${c} : <@${(c.topic || '').split(':')[1]}>`).join('\n') : '*no waiting tickets*';
+    return m.reply(info(`## Waiting tickets\n${lines}\n\n**Open tickets**: ${all.size}  |  **Waiting**: ${w.size}  |  **In progress**: ${p.size}`));
   }
 
   if (cmd === 'giveaway' || cmd === 'reroll') return giveaway.run(m, cmd, args);
@@ -75,7 +75,7 @@ async function run(m, cmd, args) {
   if (cmd === 'msg') {
     if (!can(m.member, 'msg')) return denied(m);
     const att = m.attachments.first();
-    if (!args && !att) return m.reply(info('Utilisation : `+msg <texte>` (tu peux joindre une image ou un gif)'));
+    if (!args && !att) return m.reply(info('Usage: `+msg <text>` (you can attach an image or a gif)'));
     const embed = new EmbedBuilder().setColor(color).setFooter({ text: footer });
     if (args) embed.setDescription(args.slice(0, 4000));
     const payload = { embeds: [embed], allowedMentions: { parse: [] } };
@@ -94,24 +94,24 @@ async function run(m, cmd, args) {
     const voice = ch.type === ChannelType.GuildVoice || ch.type === ChannelType.GuildStageVoice;
     const lock = cmd === 'lock';
     await ch.permissionOverwrites.edit(m.guild.id, voice ? { Connect: lock ? false : null } : { SendMessages: lock ? false : null }).catch(() => {});
-    const s = await m.reply(info(`${ch} ${lock ? 'verrouillé' : 'déverrouillé'}.`));
+    const s = await m.reply(info(`${ch} ${lock ? 'locked' : 'unlocked'}.`));
     return del(s, 6000);
   }
 
   if (cmd === 'slowmode') {
     if (!can(m.member, 'slowmode')) return denied(m);
     const n = parseInt(args, 10);
-    if (isNaN(n) || n < 0 || n > 21600) return m.reply(info('Utilisation : `+slowmode <secondes>` (0 pour retirer)'));
+    if (isNaN(n) || n < 0 || n > 21600) return m.reply(info('Usage: `+slowmode <seconds>` (0 to remove)'));
     await m.channel.setRateLimitPerUser(n).catch(() => {});
-    return m.reply(info(n ? `Mode lent : **${n} s**.` : 'Mode lent désactivé.'));
+    return m.reply(info(n ? `Slowmode: **${n} s**.` : 'Slowmode disabled.'));
   }
 
   if (cmd === 'verif') {
     if (!can(m.member, 'verif')) return denied(m);
-    if (!verifyRolesOf(gc).length) return m.reply(info('Règle d\'abord le rôle de vérification dans `+panel` (page Outils).'));
+    if (!verifyRolesOf(gc).length) return m.reply(info('Set the verification role first in `+panel` (Tools page).'));
     await m.channel.send(msg(card({
       title: gc.verify.title, body: gc.verify.message, image: gc.verify.image,
-      rows: [row(btn('vf:go', gc.verify.label || 'Se vérifier', ButtonStyle.Primary))], footer: false
+      rows: [row(btn('vf:go', gc.verify.label || 'Verify', ButtonStyle.Primary))], footer: false
     })));
     return m.delete().catch(() => {});
   }
@@ -123,7 +123,7 @@ async function run(m, cmd, args) {
 
   if (cmd === 'avatar') {
     const u = m.mentions.users.first() || m.author;
-    return m.reply(msg(card({ title: `Avatar de ${u.username}`, body: `[Ouvrir en grand](${u.displayAvatarURL({ size: 1024 })})`, image: u.displayAvatarURL({ size: 1024 }) })));
+    return m.reply(msg(card({ title: `${u.username}'s avatar`, body: `[Open full size](${u.displayAvatarURL({ size: 1024 })})`, image: u.displayAvatarURL({ size: 1024 }) })));
   }
 
   if (cmd === 'userinfo') {
@@ -131,9 +131,9 @@ async function run(m, cmd, args) {
     return m.reply(info([
       `## ${mem.user.tag}`,
       `**ID** : ${mem.id}`,
-      `**Compte créé** : <t:${Math.floor(mem.user.createdTimestamp / 1000)}:R>`,
-      `**A rejoint** : <t:${Math.floor(mem.joinedTimestamp / 1000)}:R>`,
-      `**Rôles** : ${mem.roles.cache.filter((r) => r.id !== m.guild.id).map((r) => `${r}`).join(' ') || '*aucun*'}`
+      `**Account created** : <t:${Math.floor(mem.user.createdTimestamp / 1000)}:R>`,
+      `**Joined** : <t:${Math.floor(mem.joinedTimestamp / 1000)}:R>`,
+      `**Roles**: ${mem.roles.cache.filter((r) => r.id !== m.guild.id).map((r) => `${r}`).join(' ') || '*none*'}`
     ].join('\n')));
   }
 
@@ -142,10 +142,10 @@ async function run(m, cmd, args) {
     return m.reply(info([
       `## ${o.name}`,
       `**ID** : ${o.id}`,
-      `**Propriétaire** : <@${o.ownerId}>`,
-      `**Membres** : ${o.memberCount}`,
-      `**Salons** : ${o.channels.cache.size}  |  **Rôles** : ${o.roles.cache.size}`,
-      `**Créé** : <t:${Math.floor(o.createdTimestamp / 1000)}:R>`
+      `**Owner** : <@${o.ownerId}>`,
+      `**Members**: ${o.memberCount}`,
+      `**Channels**: ${o.channels.cache.size}  |  **Roles** : ${o.roles.cache.size}`,
+      `**Created**: <t:${Math.floor(o.createdTimestamp / 1000)}:R>`
     ].join('\n')));
   }
 
@@ -160,13 +160,13 @@ async function handle(i) {
   if (i.isButton() && i.customId === 'vf:go') {
     const gc = g(i.guild.id);
     const roles = verifyRolesOf(gc).filter((r) => i.guild.roles.cache.has(r));
-    if (!roles.length) { await i.reply({ content: 'Vérification non configurée : aucun rôle n\'est réglé (voir +panel, page Outils).', flags: EPH }); return true; }
+    if (!roles.length) { await i.reply({ content: 'Verification is not configured: no role is set.', flags: EPH }); return true; }
     const add = roles.filter((r) => !i.member.roles.cache.has(r));
     const rem = (gc.verifyRemove || []).filter((r) => i.member.roles.cache.has(r));
     let ok = true;
     try { if (add.length) await i.member.roles.add(add); if (rem.length) await i.member.roles.remove(rem); } catch { ok = false; }
     if (ok) log(i.guild, `**Vérification** : ${i.user} (${roles.length} rôle${roles.length > 1 ? 's' : ''})`, 'members');
-    await i.reply({ content: ok ? (add.length || rem.length ? `Tu es vérifié : ${roles.map((r) => `<@&${r}>`).join(' ')}` : 'Tu es déjà vérifié.') : 'Impossible de te donner le rôle (mon rôle est trop bas ?).', flags: EPH });
+    await i.reply({ content: ok ? (add.length || rem.length ? `You are verified: ${roles.map((r) => `<@&${r}>`).join(' ')}` : 'You are already verified.') : 'Unable to give you the role (is my role too low?).', flags: EPH });
     return true;
   }
   return false;
