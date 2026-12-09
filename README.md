@@ -57,10 +57,13 @@ puis dans un terminal : `npm install` puis `npm start`.
 Accueil, Protections (anti-spam, invites, liens, mentions, raid), Owners, Permissions, Messages/Bienvenue/Autorôle, Tickets, Rank, Outils (fast ping, vérification), Niveaux, Jail, Logs, Keys, Statut du bot, Vocaux perso, Types de tickets, Panel de rôles, Avis.
 
 ## Tickets
-Boutons ou menu déroulant. Chaque **type de ticket** peut avoir son propre **rôle staff** et sa propre **catégorie** (page 15) : le rôle est pingé à l'ouverture et seul lui (avec les owners) voit le ticket. Dans un ticket : Fermer, Renommer, **En attente** (salon `attente-...`, bouton **Reprendre**). `+attente` liste les tickets en attente. À la fermeture, transcript dans les logs (et en MP si activé).
+Boutons ou menu déroulant. Chaque **type de ticket** peut avoir son **rôle staff** et sa **catégorie** (page 15) : le rôle est pingé à l'ouverture et seul lui (avec les owners) voit le ticket. Seuls le staff et les owners peuvent fermer un ticket.
+- États : **Ouvert**, **En attente** (salon `attente-...`), **En cours** (salon `encours-...`).
+- Quand un staff écrit dans un ticket en attente, le bot **ping la personne** et passe le ticket **en cours**. Le bouton **En attente** le remet en attente, **Reprendre** le remet en cours.
+- `+attente` liste les tickets en attente. À la fermeture, transcript dans les logs (et en MP si activé).
 
 ## Keys
-- `+keyP` : panel public **Valider ma key** / **Voir ma key**. La validation est **automatique** (sans staff) : une key valide et libre, ou attribuée à la personne, est validée tout de suite et donne le rôle choisi. Une key appartient à une seule personne.
+- `+keyP` : panel public **Valider ma key** / **Voir ma key**. La validation est **automatique** (sans staff) : une key valide et libre, ou attribuée à la personne, est validée tout de suite et donne le ou les rôles choisis (par défaut dans le panel, ou propres à chaque key dans `+keyA`). Retirer, supprimer ou réinitialiser une key retire ses rôles. Une key appartient à une seule personne.
 - `+keyA` : administration en privé (créer, attribuer, réinitialiser). Seuls les owners retirent ou suppriment une key.
 
 ## Panel de rôles et avis

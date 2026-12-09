@@ -65,6 +65,7 @@ const PAGES = [
       `**Bienvenue** : ${gc.welcome.on ? 'ON' : 'OFF'}  |  **Autorôle** : ${gc.autorole.length ? 'ON' : 'OFF'}`,
       `**Tickets** : ${gc.ticket.mode === 'menu' ? 'menu déroulant' : 'boutons'}`,
       `**Style des messages** : ${STYLE_LABEL[gc.style]}`,
+      `**Sauvegarde des réglages** : ${process.env.GIST_ID && process.env.GITHUB_TOKEN ? 'Gist actif' : '**aucune** (sur Render gratuit, les réglages sont perdus à chaque redémarrage)'}`,
       `**Logs** : ${gc.logs ? `<#${gc.logs}>` : '*non réglés*'}`,
       '',
       `Préfixe : \`${PREFIX}\`  |  \`${PREFIX}help\` pour la liste des commandes`
@@ -125,7 +126,7 @@ const PAGES = [
   // 5 Tickets
   (guild, gc) => {
     const t = gc.ticket;
-    const open = tickets.ticketChannels(guild), wait = tickets.waitingChannels(guild);
+    const open = tickets.ticketChannels(guild), wait = tickets.waitingChannels(guild), prog = tickets.progressChannels(guild);
     return {
       title: 'Tickets',
       body: [
@@ -136,7 +137,7 @@ const PAGES = [
         `**Types** : ${t.options.join(', ')}`,
         `**Catégorie par défaut** : ${t.category ? `<#${t.category}>` : '*celle du salon du panel*'}`,
         `**Rôle staff par défaut** : ${t.staffRole ? R(t.staffRole) : '*aucun*'}`,
-        `**Ouverts** : ${open.size}  |  **En attente** : ${wait.size}  |  **Transcript en MP** : ${t.dm ? 'ON' : 'OFF'}`,
+        `**Ouverts** : ${open.size}  |  **En attente** : ${wait.size}  |  **En cours** : ${prog.size}  |  **Transcript en MP** : ${t.dm ? 'ON' : 'OFF'}`,
         wait.size ? `En attente : ${[...wait.values()].map((c) => `${c}`).join(' ')}` : null
       ].filter(Boolean).join('\n'),
       rows: [
@@ -160,12 +161,13 @@ const PAGES = [
       `**Fast ping** : à chaque arrivée, le membre est mentionné dans ces salons puis le message est supprimé tout de suite.`,
       `Salons : ${list(gc.fastping, (c) => `<#${c}>`)}`,
       '',
-      `**Vérification** (\`${PREFIX}verif\` envoie le message) : rôle donné au clic : ${gc.verifyRole ? R(gc.verifyRole) : '*non réglé*'}`,
+      `**Vérification** (\`${PREFIX}verif\` envoie le message) : rôles donnés au clic : ${list(gc.verifyRoles.length ? gc.verifyRoles : (gc.verifyRole ? [gc.verifyRole] : []), R)}  |  rôles retirés : ${list(gc.verifyRemove, R)}`,
       `Titre : ${gc.verify.title}\nMessage : ${gc.verify.message}\nImage : ${gc.verify.image || '*aucune*'}  |  Bouton : ${gc.verify.label}`
     ].join('\n'),
     rows: [
       chanMulti(guild, 'ou:fast', 'Salons du fast ping', gc.fastping, [ChannelType.GuildText]),
-      roleSel(guild, 'ou:verify', 'Rôle de vérification', gc.verifyRole ? [gc.verifyRole] : [], 1),
+      roleSel(guild, 'ou:verify', 'Rôles donnés à la vérification', gc.verifyRoles.length ? gc.verifyRoles : (gc.verifyRole ? [gc.verifyRole] : []), 5),
+      roleSel(guild, 'ou:unverify', 'Rôles retirés à la vérification (ex : non vérifié)', gc.verifyRemove, 5),
       row(btn('ou:vmsg', 'Modifier le message de vérification'))
     ]
   }),
@@ -237,16 +239,16 @@ const PAGES = [
       body: [
         `**Keys** : ${L.length}  |  **Attribuées** : ${L.filter((x) => x.owner).length}  |  **Validées** : ${L.filter((x) => x.status === 'validated').length}`,
         `**Admins des keys** : ${list(k.adminRoles, R)} (les owners le sont toujours)`,
-        `**Rôle donné à la validation** : ${k.rewardRole ? R(k.rewardRole) : '*aucun*'}`,
+        `**Rôles donnés à la validation (par défaut)** : ${list(k.rewardRoles.length ? k.rewardRoles : (k.rewardRole ? [k.rewardRole] : []), R)}`,
         `**Panel** : ${p.title} | ${p.image ? 'avec image' : 'sans image'}`,
         '',
         `\`${PREFIX}keyP\` envoie le panel public (Valider ma key / Voir ma key), \`${PREFIX}keyA\` ouvre l'administration des keys en privé.`,
-        'La validation est automatique : la personne entre sa key et elle est validée tout de suite, sans le staff. Une key appartient à une seule personne (une key libre est attribuée à la première personne qui la valide). Seuls les owners peuvent retirer une attribution ou supprimer une key.'
+        'La validation est automatique : la personne entre sa key et elle est validée tout de suite, sans le staff. Une key appartient à une seule personne (une key libre est attribuée à la première personne qui la valide). Chaque key peut avoir ses propres rôles (dans +keyA), sinon ce sont les rôles par défaut. Si une key est retirée, supprimée ou réinitialisée, ses rôles sont retirés. Seuls les owners peuvent retirer une attribution ou supprimer une key.'
       ].join('\n'),
       rows: [
         row(btn('kc:msg', 'Modifier le message du panel +keyP')),
         roleSel(guild, 'kc:admins', 'Admins des keys', k.adminRoles, 5),
-        roleSel(guild, 'kc:reward', 'Rôle donné à la validation', k.rewardRole ? [k.rewardRole] : [], 1)
+        roleSel(guild, 'kc:reward', 'Rôles donnés à la validation', k.rewardRoles.length ? k.rewardRoles : (k.rewardRole ? [k.rewardRole] : []), 5)
       ]
     };
   },
@@ -442,7 +444,8 @@ async function handle(i) {
     save(); await refresh(); return true;
   }
   if (id === 'ou:fast') { gc.fastping = [...i.values]; save(); await refresh(); return true; }
-  if (id === 'ou:verify') { gc.verifyRole = first(); save(); await refresh(); return true; }
+  if (id === 'ou:verify') { gc.verifyRoles = [...i.values]; gc.verifyRole = null; save(); await refresh(); return true; }
+  if (id === 'ou:unverify') { gc.verifyRemove = [...i.values]; save(); await refresh(); return true; }
 
   // Niveaux
   if (id === 'xp:on') { gc.xp.on = !gc.xp.on; save(); await refresh(); return true; }
@@ -518,7 +521,7 @@ async function handle(i) {
 
   // Keys
   if (id === 'kc:admins') { gc.keys.adminRoles = [...i.values]; save(); await refresh(); return true; }
-  if (id === 'kc:reward') { gc.keys.rewardRole = first(); save(); await refresh(); return true; }
+  if (id === 'kc:reward') { gc.keys.rewardRoles = [...i.values]; gc.keys.rewardRole = null; save(); await refresh(); return true; }
   if (id === 'kc:cat') { gc.keys.category = first(); save(); await refresh(); return true; }
   if (id === 'kc:msg') {
     const p = gc.keys.panel;

@@ -7,9 +7,11 @@ const giveaway = require('./giveaway');
 const xp = require('./xp');
 const tk = require('./tickets');
 const keys = require('./keys');
+const { log } = require('./logs');
 const rolepanel = require('./rolepanel');
 const avis = require('./avis');
 
+const verifyRolesOf = (gc) => (gc.verifyRoles && gc.verifyRoles.length ? gc.verifyRoles : (gc.verifyRole ? [gc.verifyRole] : []));
 const denied = (m) => m.reply(info('Tu ne peux pas utiliser cette commande.')).then((s) => del(s, 5000)).catch(() => {});
 
 function welcomeText(member) {
@@ -63,9 +65,9 @@ async function run(m, cmd, args) {
 
   if (cmd === 'attente') {
     if (!tk.isStaff(m.member, gc)) return denied(m);
-    const w = tk.waitingChannels(m.guild), all = tk.ticketChannels(m.guild);
+    const w = tk.waitingChannels(m.guild), p = tk.progressChannels(m.guild), all = tk.ticketChannels(m.guild);
     const lines = w.size ? [...w.values()].map((c) => `${c} : <@${(c.topic || '').split(':')[1]}>`).join('\n') : '*aucun ticket en attente*';
-    return m.reply(info(`## Tickets en attente\n${lines}\n\n**Tickets ouverts** : ${all.size}  |  **En attente** : ${w.size}`));
+    return m.reply(info(`## Tickets en attente\n${lines}\n\n**Tickets ouverts** : ${all.size}  |  **En attente** : ${w.size}  |  **En cours** : ${p.size}`));
   }
 
   if (cmd === 'giveaway' || cmd === 'reroll') return giveaway.run(m, cmd, args);
@@ -106,7 +108,7 @@ async function run(m, cmd, args) {
 
   if (cmd === 'verif') {
     if (!can(m.member, 'verif')) return denied(m);
-    if (!gc.verifyRole) return m.reply(info('Règle d\'abord le rôle de vérification dans `+panel` (page Outils).'));
+    if (!verifyRolesOf(gc).length) return m.reply(info('Règle d\'abord le rôle de vérification dans `+panel` (page Outils).'));
     await m.channel.send(msg(card({
       title: gc.verify.title, body: gc.verify.message, image: gc.verify.image,
       rows: [row(btn('vf:go', gc.verify.label || 'Se vérifier', ButtonStyle.Primary))], footer: false
@@ -157,9 +159,14 @@ async function handle(i) {
   if (await giveaway.handle(i)) return true;
   if (i.isButton() && i.customId === 'vf:go') {
     const gc = g(i.guild.id);
-    if (!gc.verifyRole || !i.guild.roles.cache.has(gc.verifyRole)) { await i.reply({ content: 'Vérification non configurée.', flags: EPH }); return true; }
-    const ok = await i.member.roles.add(gc.verifyRole).then(() => true).catch(() => false);
-    await i.reply({ content: ok ? 'Tu es vérifié.' : 'Impossible de te donner le rôle (mon rôle est trop bas ?).', flags: EPH });
+    const roles = verifyRolesOf(gc).filter((r) => i.guild.roles.cache.has(r));
+    if (!roles.length) { await i.reply({ content: 'Vérification non configurée : aucun rôle n\'est réglé (voir +panel, page Outils).', flags: EPH }); return true; }
+    const add = roles.filter((r) => !i.member.roles.cache.has(r));
+    const rem = (gc.verifyRemove || []).filter((r) => i.member.roles.cache.has(r));
+    let ok = true;
+    try { if (add.length) await i.member.roles.add(add); if (rem.length) await i.member.roles.remove(rem); } catch { ok = false; }
+    if (ok) log(i.guild, `**Vérification** : ${i.user} (${roles.length} rôle${roles.length > 1 ? 's' : ''})`, 'members');
+    await i.reply({ content: ok ? (add.length || rem.length ? `Tu es vérifié : ${roles.map((r) => `<@&${r}>`).join(' ')}` : 'Tu es déjà vérifié.') : 'Impossible de te donner le rôle (mon rôle est trop bas ?).', flags: EPH });
     return true;
   }
   return false;

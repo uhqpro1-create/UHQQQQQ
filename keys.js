@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const { ButtonStyle: BS, StringSelectMenuBuilder, UserSelectMenuBuilder, ChannelType, PermissionFlagsBits: P } = require('discord.js');
+const { ButtonStyle: BS, StringSelectMenuBuilder, UserSelectMenuBuilder, RoleSelectMenuBuilder, ChannelType, PermissionFlagsBits: P } = require('discord.js');
 const { g, save } = require('./db');
 const { card, msg, info, row, btn, modal, EPH } = require('./ui');
 const { isOwner, isKeyAdmin } = require('./perms');
@@ -9,6 +9,36 @@ const PAGE = 10;
 const state = new Map(); // id du message admin -> { page, sel }
 const STATUS = { none: 'non validée', pending: 'en attente', validated: 'validée' };
 const find = (gc, key) => gc.keys.list.find((x) => x.key === key);
+
+const defaultRoles = (gc) => (gc.keys.rewardRoles && gc.keys.rewardRoles.length ? gc.keys.rewardRoles : (gc.keys.rewardRole ? [gc.keys.rewardRole] : []));
+
+// Donne les rôles de la key (ceux de la key, sinon ceux par défaut) et retient ceux ajoutés par la key
+async function grantRoles(guild, member, k, gc) {
+  const ids = (k.roles && k.roles.length ? k.roles : defaultRoles(gc)).filter((r) => guild.roles.cache.has(r));
+  const added = [], all = [];
+  for (const r of ids) {
+    if (member.roles.cache.has(r)) { all.push(r); continue; }
+    if (await member.roles.add(r, 'Key validée').then(() => true).catch(() => false)) { added.push(r); all.push(r); }
+  }
+  k.granted = added; save();
+  return all;
+}
+
+// Retire les rôles donnés par cette key (sauf si une autre key validée de la même personne les donne aussi)
+async function revokeRoles(guild, gc, k) {
+  if (!k.owner || !k.granted || !k.granted.length) return;
+  const mem = await guild.members.fetch(k.owner).catch(() => null);
+  if (mem) {
+    const others = gc.keys.list.filter((o) => o !== k && o.owner === k.owner && o.status === 'validated');
+    const effective = (o) => (o.roles && o.roles.length ? o.roles : defaultRoles(gc));
+    for (const r of k.granted) {
+      const holder = others.find((o) => effective(o).includes(r));
+      if (holder) { holder.granted = holder.granted || []; if (!holder.granted.includes(r)) holder.granted.push(r); continue; }
+      if (mem.roles.cache.has(r)) await mem.roles.remove(r, 'Key retirée').catch(() => {});
+    }
+  }
+  k.granted = [];
+}
 
 function genKey(gc) {
   let k;
@@ -44,7 +74,7 @@ function adminView(guild, st) {
     `**Keys** : ${list.length}  |  **Attribuées** : ${list.filter((k) => k.owner).length}  |  **Validées** : ${list.filter((k) => k.status === 'validated').length}  |  Page ${st.page + 1}/${pages}`,
     '',
     lines.join('\n') || '*Aucune key. Clique sur « Créer une key ».*',
-    sel ? `\n**Sélection** : \`${sel.key}\`\n**Personne** : ${sel.owner ? `<@${sel.owner}>` : '*aucune*'}  |  **Statut** : ${STATUS[sel.status]}\n**Note** : ${sel.note || '*aucune*'}\nCréée par <@${sel.createdBy}> <t:${Math.floor(sel.createdAt / 1000)}:R>` : '\nChoisis une key dans le menu pour la gérer.'
+    sel ? `\n**Sélection** : \`${sel.key}\`\n**Personne** : ${sel.owner ? `<@${sel.owner}>` : '*aucune*'}  |  **Statut** : ${STATUS[sel.status]}\n**Note** : ${sel.note || '*aucune*'}\n**Rôles** : ${(sel.roles && sel.roles.length) ? sel.roles.map((r) => `<@&${r}>`).join(' ') : '*par défaut*'}\nCréée par <@${sel.createdBy}> <t:${Math.floor(sel.createdAt / 1000)}:R>` : '\nChoisis une key dans le menu pour la gérer.'
   ].join('\n');
 
   const rows = [row(btn('ky:a:create', 'Créer une key', BS.Primary), btn('ky:a:prev', '◀').setDisabled(st.page === 0), btn('ky:a:next', '▶').setDisabled(st.page >= pages - 1))];
@@ -52,6 +82,10 @@ function adminView(guild, st) {
     rows.push(row(new StringSelectMenuBuilder().setCustomId('ky:a:sel').setPlaceholder('Choisir une key')
       .addOptions(slice.map((k) => ({ label: k.key, description: (k.owner ? `Attribuée à ${nameOf(k.owner)}` : 'Non attribuée').slice(0, 100), value: k.key, default: k.key === st.sel })))));
     rows.push(row(new UserSelectMenuBuilder().setCustomId('ky:a:user').setPlaceholder('Attribuer la key choisie à une personne').setMinValues(1).setMaxValues(1)));
+    const rs = new RoleSelectMenuBuilder().setCustomId('ky:a:roles').setPlaceholder('Rôles donnés par la key choisie (vide = rôles par défaut)').setMinValues(0).setMaxValues(5);
+    const dr = sel && sel.roles ? sel.roles.filter((r) => guild.roles.cache.has(r)).slice(0, 5) : [];
+    if (dr.length) rs.setDefaultRoles(dr);
+    rows.push(row(rs));
     rows.push(row(
       btn('ky:a:unassign', 'Retirer l\'attribution').setDisabled(!sel),
       btn('ky:a:reset', 'Réinitialiser la validation').setDisabled(!sel),
@@ -103,12 +137,10 @@ async function handle(i) {
 
     const claimed = !k.owner;
     k.owner = i.user.id; k.status = 'validated'; k.validatedAt = Date.now(); save();
-    let roleGiven = false;
-    if (gc.keys.rewardRole && i.guild.roles.cache.has(gc.keys.rewardRole)) {
-      roleGiven = await i.member.roles.add(gc.keys.rewardRole).then(() => true).catch(() => false);
-    }
+    const given = await grantRoles(i.guild, i.member, k, gc);
+    if (!given.length) log(i.guild, `**Key sans rôle** : \`${k.key}\` validée par ${i.user} mais aucun rôle n'a pu être donné (rôles non réglés ou rôle du bot trop bas).`, 'keys');
     log(i.guild, `**Key validée** : \`${k.key}\` par ${i.user}${claimed ? ' (key libre, attribuée à cette personne)' : ''}`, 'keys');
-    await i.reply(info(`Ta key \`${k.key}\` est **validée**.${roleGiven ? ' Ton rôle t\'a été donné.' : ''}`, EPH));
+    await i.reply(info(`Ta key \`${k.key}\` est **validée**.${given.length ? ` Rôle${given.length > 1 ? 's' : ''} : ${given.map((r) => `<@&${r}>`).join(' ')}` : ''}`, EPH));
     return true;
   }
 
@@ -156,22 +188,33 @@ async function handle(i) {
     }
 
     const k = st.sel && find(gc, st.sel);
-    if (['ky:a:user', 'ky:a:unassign', 'ky:a:reset', 'ky:a:delete'].includes(id) && !k) { await i.reply({ content: 'Choisis d\'abord une key.', flags: EPH }); return true; }
+    if (['ky:a:user', 'ky:a:roles', 'ky:a:unassign', 'ky:a:reset', 'ky:a:delete'].includes(id) && !k) { await i.reply({ content: 'Choisis d\'abord une key.', flags: EPH }); return true; }
 
     if (id === 'ky:a:user') {
       const u = i.users.first();
       if (!u || u.bot) { await i.reply({ content: 'Choisis une personne (pas un bot).', flags: EPH }); return true; }
+      await revokeRoles(i.guild, gc, k);
       k.owner = u.id; k.status = 'none'; k.validatedAt = null; save();
       log(i.guild, `**Key attribuée** : \`${k.key}\` à <@${u.id}> par ${i.user}`, 'keys');
       await refresh(); return true;
     }
+    if (id === 'ky:a:roles') {
+      // Si la key est déjà validée, les rôles de la personne sont mis à jour tout de suite
+      const live = k.status === 'validated' && k.owner;
+      if (live) await revokeRoles(i.guild, gc, k);
+      k.roles = [...i.values]; save();
+      if (live) { const mem = await i.guild.members.fetch(k.owner).catch(() => null); if (mem) await grantRoles(i.guild, mem, k, gc); }
+      await refresh(); return true;
+    }
     if (id === 'ky:a:reset') {
+      await revokeRoles(i.guild, gc, k);
       k.status = 'none'; k.validatedAt = null; save();
       log(i.guild, `**Validation réinitialisée** : \`${k.key}\` par ${i.user}`, 'keys');
       await refresh(); return true;
     }
     if (id === 'ky:a:unassign' || id === 'ky:a:delete') {
       if (!isOwner(i.guild, i.user.id)) { await deny('Seuls les owners peuvent retirer ou supprimer une key.'); return true; }
+      await revokeRoles(i.guild, gc, k);
       if (id === 'ky:a:unassign') {
         log(i.guild, `**Attribution retirée** : \`${k.key}\` (était à <@${k.owner}>) par ${i.user}`, 'keys');
         k.owner = null; k.status = 'none'; k.validatedAt = null;

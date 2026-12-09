@@ -31,6 +31,7 @@ bot.setClient(client);
 client.once(Events.ClientReady, () => {
   console.log(`Connecté : ${client.user.tag} (${client.guilds.cache.size} serveur(s))`);
   bot.applyPresence();
+  if (!process.env.GIST_ID || !process.env.GITHUB_TOKEN) console.warn('ATTENTION : GIST_ID / GITHUB_TOKEN absents, les réglages seront perdus au redémarrage sur Render.');
   commands.restoreTempbans(client);
   giveaway.restore(client);
   jail.start(client);
@@ -47,6 +48,7 @@ client.on(Events.MessageCreate, async (m) => {
   }
   if (!m.member) await m.guild.members.fetch(m.author.id).catch(() => {});
   if (await check(m)) return;
+  tickets.onMessage(m).catch(() => {});
   if (!m.content.startsWith(PREFIX)) { xp.onMessage(m).catch(() => {}); return; }
   const raw = m.content.slice(PREFIX.length);
   const cmd = raw.split(/\s+/)[0].toLowerCase();
