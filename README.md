@@ -60,7 +60,11 @@ Accueil, Protections (anti-spam, invites, liens, mentions, raid), Owners, Permis
 Boutons ou menu déroulant. Chaque **type de ticket** peut avoir son **rôle staff** et sa **catégorie** (page 15) : le rôle est pingé à l'ouverture et seul lui (avec les owners) voit le ticket. Seuls le staff et les owners peuvent fermer un ticket.
 - États : **Ouvert**, **En attente** (salon `attente-...`), **En cours** (salon `encours-...`).
 - Quand un staff écrit dans un ticket en attente, le bot **ping la personne** et passe le ticket **en cours**. Le bouton **En attente** le remet en attente, **Reprendre** le remet en cours.
+- **Choix de la langue** : dans `+panel` > Tickets, bouton **Langue FR/EN** (ON/OFF). Si activé, chaque nouveau ticket affiche d'abord « Language / Langue » avec 🇫🇷 et 🇬🇧 ; la personne (ou le staff) choisit, puis le message du ticket, les boutons et les notifications passent dans la langue choisie.
 - `+attente` liste les tickets en attente. À la fermeture, transcript dans les logs (et en MP si activé).
+
+## Vocal permanent
+`+panel` > Vocaux perso > **Vocal où le bot reste connecté** : le bot rejoint ce salon et y reste (il se reconnecte tout seul). Vider le menu le fait partir. Nécessite `npm install` (modules `@discordjs/voice`, `@snazzah/davey`, `libsodium-wrappers`) et la permission Voir + Se connecter sur le salon.
 
 ## Keys
 - `+keyP` : panel public **Valider ma key** / **Voir ma key**. La validation est **automatique** (sans staff) : une key valide et libre, ou attribuée à la personne, est validée tout de suite et donne le ou les rôles choisis (par défaut dans le panel, ou propres à chaque key dans `+keyA`). Retirer, supprimer ou réinitialiser une key retire ses rôles. Une key appartient à une seule personne.

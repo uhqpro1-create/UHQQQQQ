@@ -7,6 +7,7 @@ const { db, g, save } = require('./db');
 const { card, msg, row, btn, modal, EPH } = require('./ui');
 const { CMDS, isOwner, isGlobalOwner } = require('./perms');
 const tickets = require('./tickets');
+const voice = require('./voice');
 const bot = require('./bot');
 const jail = require('./jail');
 const rolepanel = require('./rolepanel');
@@ -137,11 +138,12 @@ const PAGES = [
         `**Types** : ${t.options.join(', ')}`,
         `**Catégorie par défaut** : ${t.category ? `<#${t.category}>` : '*celle du salon du panel*'}`,
         `**Rôle staff par défaut** : ${t.staffRole ? R(t.staffRole) : '*aucun*'}`,
+        `**Choix de la langue (🇫🇷 / 🇬🇧)** : ${t.lang ? 'ON' : 'OFF'}`,
         `**Ouverts** : ${open.size}  |  **En attente** : ${wait.size}  |  **En cours** : ${prog.size}  |  **Transcript en MP** : ${t.dm ? 'ON' : 'OFF'}`,
         wait.size ? `En attente : ${[...wait.values()].map((c) => `${c}`).join(' ')}` : null
       ].filter(Boolean).join('\n'),
       rows: [
-        row(btn('tkc:mode', `Mode : ${t.mode === 'menu' ? 'Menu' : 'Boutons'}`), btn('tkc:edit', 'Modifier le texte'), tog('tkc:dm', 'Transcript MP', t.dm)),
+        row(btn('tkc:mode', `Mode : ${t.mode === 'menu' ? 'Menu' : 'Boutons'}`), btn('tkc:edit', 'Modifier le texte'), tog('tkc:dm', 'Transcript MP', t.dm), tog('tkc:lang', 'Langue FR/EN', t.lang)),
         chanSel(guild, 'tkc:cat', 'Catégorie des tickets', t.category, [ChannelType.GuildCategory]),
         roleSel(guild, 'tkc:staff', 'Rôle staff', t.staffRole ? [t.staffRole] : [], 1),
         chanSel(guild, 'tkc:send', 'Envoyer le panel dans...', null, [ChannelType.GuildText])
@@ -284,12 +286,15 @@ const PAGES = [
       '',
       `**Salon à rejoindre** : ${gc.vocal.channel ? `<#${gc.vocal.channel}>` : '*non réglé*'}`,
       `**Catégorie** : ${gc.vocal.category ? `<#${gc.vocal.category}>` : '*celle du salon à rejoindre*'}`,
-      `**Nom** : ${gc.vocal.name}  *({user} = pseudo)*`
+      `**Nom** : ${gc.vocal.name}  *({user} = pseudo)*`,
+      '',
+      `**Salon où le bot reste connecté** : ${gc.vocal.stay ? `<#${gc.vocal.stay}>` : '*aucun*'}  *(le bot rejoint ce vocal et y reste, vide le menu pour qu\'il parte)*`
     ].join('\n'),
     rows: [
       row(btn('vp:name', 'Modifier le nom')),
       chanSel(guild, 'vp:chan', 'Salon vocal à rejoindre', gc.vocal.channel, [ChannelType.GuildVoice]),
-      chanSel(guild, 'vp:cat', 'Catégorie des vocaux', gc.vocal.category, [ChannelType.GuildCategory])
+      chanSel(guild, 'vp:cat', 'Catégorie des vocaux', gc.vocal.category, [ChannelType.GuildCategory]),
+      chanSel(guild, 'vp:stay', 'Vocal où le bot reste connecté', gc.vocal.stay, [ChannelType.GuildVoice, ChannelType.GuildStageVoice])
     ]
   }),
   // 14 Types de tickets
@@ -396,6 +401,7 @@ async function handle(i) {
 
   // Tickets
   if (id === 'tkc:mode') { gc.ticket.mode = gc.ticket.mode === 'menu' ? 'buttons' : 'menu'; save(); await refresh(); return true; }
+  if (id === 'tkc:lang') { gc.ticket.lang = !gc.ticket.lang; save(); await refresh(); return true; }
   if (id === 'tkc:dm') { gc.ticket.dm = !gc.ticket.dm; save(); await refresh(); return true; }
   if (id === 'tkc:cat') { gc.ticket.category = first(); save(); await refresh(); return true; }
   if (id === 'tkc:staff') { gc.ticket.staffRole = first(); save(); await refresh(); return true; }
@@ -571,6 +577,13 @@ async function handle(i) {
   // Vocaux perso
   if (id === 'vp:chan') { gc.vocal.channel = first(); save(); await refresh(); return true; }
   if (id === 'vp:cat') { gc.vocal.category = first(); save(); await refresh(); return true; }
+  if (id === 'vp:stay') {
+    gc.vocal.stay = first(); save();
+    const ok = await voice.stay(i.guild);
+    await refresh();
+    if (gc.vocal.stay && !ok) await i.followUp({ content: 'Impossible de rejoindre ce vocal (permissions Voir / Se connecter, ou module vocal non installé).', flags: EPH });
+    return true;
+  }
   if (id === 'vp:name') {
     await i.showModal(modal('vp:namemodal', 'Nom des vocaux', [{ id: 'name', label: 'Nom ({user} = pseudo)', required: true, max: 90, value: gc.vocal.name }]));
     return true;

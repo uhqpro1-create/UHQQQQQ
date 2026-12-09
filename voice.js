@@ -3,6 +3,40 @@ const { db, g, save } = require('./db');
 const { card, msg, row, btn, modal, EPH } = require('./ui');
 const { isOwner } = require('./perms');
 
+// Le bot reste connecté dans le vocal choisi par les admins (page « Vocaux perso » du panel)
+let vv = null;
+try { vv = require('@discordjs/voice'); } catch { console.warn('Module @discordjs/voice absent : le bot ne pourra pas rester en vocal (npm install).'); }
+const retry = new Map();
+
+async function stay(guild) {
+  if (!vv) return false;
+  const gc = g(guild.id);
+  const cur = vv.getVoiceConnection(guild.id);
+  clearTimeout(retry.get(guild.id));
+  if (!gc.vocal.stay) { if (cur) cur.destroy(); return true; }
+  const ch = guild.channels.cache.get(gc.vocal.stay);
+  if (!ch || !ch.joinable) return false;
+  if (cur && cur.joinConfig.channelId === ch.id && cur.state.status !== vv.VoiceConnectionStatus.Destroyed) return true;
+  if (cur) cur.destroy();
+  const conn = vv.joinVoiceChannel({ channelId: ch.id, guildId: guild.id, adapterCreator: guild.voiceAdapterCreator, selfDeaf: true, selfMute: true });
+  conn.on(vv.VoiceConnectionStatus.Disconnected, async () => {
+    try {
+      await Promise.race([
+        vv.entersState(conn, vv.VoiceConnectionStatus.Signalling, 5000),
+        vv.entersState(conn, vv.VoiceConnectionStatus.Connecting, 5000)
+      ]);
+    } catch {
+      if (conn.state.status !== vv.VoiceConnectionStatus.Destroyed) conn.destroy();
+      if (g(guild.id).vocal.stay) retry.set(guild.id, setTimeout(() => stay(guild).catch(() => {}), 5000));
+    }
+  });
+  return vv.entersState(conn, vv.VoiceConnectionStatus.Ready, 20000).then(() => true).catch(() => {
+    if (conn.state.status !== vv.VoiceConnectionStatus.Destroyed) conn.destroy();
+    retry.set(guild.id, setTimeout(() => stay(guild).catch(() => {}), 30000));
+    return false;
+  });
+}
+
 const controlCard = () => msg(card({
   title: 'Your voice channel', body: 'These buttons are for the channel creator only.', footer: false,
   rows: [row(btn('vc:lock', 'Lock'), btn('vc:unlock', 'Unlock'), btn('vc:rename', 'Rename'), btn('vc:limit', 'User limit'))]
@@ -41,6 +75,7 @@ async function restore(client) {
     if (ch.members && ch.members.size === 0) { delete db.vc[id]; await ch.delete().catch(() => {}); }
   }
   save();
+  for (const guild of client.guilds.cache.values()) await stay(guild).catch(() => {});
 }
 
 async function handle(i) {
@@ -69,4 +104,4 @@ async function handle(i) {
   return true;
 }
 
-module.exports = { onVoice, restore, handle };
+module.exports = { onVoice, restore, handle, stay };

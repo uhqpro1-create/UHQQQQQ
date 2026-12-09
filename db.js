@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const FILE = path.join(__dirname, 'data', 'db.json');
 
-const db = { guilds: {}, bot: { status: '+help', stream: false, url: 'https://twitch.tv/discord' }, tempbans: [], giveaways: [], xp: {}, jailed: {}, warns: {}, vc: {} };
+const db = { guilds: {}, bot: { status: '+help', stream: false, url: 'https://twitch.tv/discord' }, tempbans: [], giveaways: [], xp: {}, jailed: {}, warns: {}, vc: {}, tlang: {} };
 try { Object.assign(db, JSON.parse(fs.readFileSync(FILE, 'utf8'))); } catch {}
 
 // Sauvegarde externe optionnelle (Render gratuit efface le disque à chaque redémarrage)
@@ -47,10 +47,10 @@ const defaults = () => ({
   keys: { list: [], adminRoles: [], rewardRole: null, rewardRoles: [], category: null, panel: { title: 'Key validation', message: 'Enter your key with **Validate my key**: it is validated instantly. Click **View my key** to see your keys.', image: null } },
   xp: { on: false, rate: 15, cooldown: 60, channel: null, message: 'GG {user}, you reached level {level}!', rewards: {} },
   jail: { on: false, guilds: [], role: null, auto: true },
-  vocal: { channel: null, category: null, name: "{user}'s voice" },
+  vocal: { channel: null, category: null, name: "{user}'s voice", stay: null },
   rolepanel: { mode: 'buttons', exclusive: false, roles: [], title: 'Choose your roles', message: 'Click to get or remove a role.', image: null },
   avis: { channel: null, title: 'Your opinion matters', message: 'Click the button to leave a review. It will be posted live.', image: null, count: 0, sum: 0 },
-  ticket: { types: {}, mode: 'buttons', title: 'Support', message: 'Click below to open a ticket.', image: null, category: null, staffRole: null, options: ['Support'], dm: false }
+  ticket: { types: {}, mode: 'buttons', title: 'Support', message: 'Click below to open a ticket.', image: null, category: null, staffRole: null, options: ['Support'], dm: false, lang: false }
 });
 
 // Anciens textes par défaut en français -> anglais (les textes modifiés à la main ne sont pas touchés)
