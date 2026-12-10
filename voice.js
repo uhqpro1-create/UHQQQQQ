@@ -19,6 +19,7 @@ async function stay(guild) {
   if (cur && cur.joinConfig.channelId === ch.id && cur.state.status !== vv.VoiceConnectionStatus.Destroyed) return true;
   if (cur) cur.destroy();
   const conn = vv.joinVoiceChannel({ channelId: ch.id, guildId: guild.id, adapterCreator: guild.voiceAdapterCreator, selfDeaf: true, selfMute: true });
+  conn.on('error', (e) => console.error('Voice error :', e.message));
   conn.on(vv.VoiceConnectionStatus.Disconnected, async () => {
     try {
       await Promise.race([

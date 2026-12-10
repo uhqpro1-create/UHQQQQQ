@@ -8,7 +8,3 @@ services:
     envVars:
       - key: TOKEN
         sync: false
-      - key: GIST_ID
-        sync: false
-      - key: GITHUB_TOKEN
-        sync: false

@@ -1,7 +1,7 @@
 const { Client, GatewayIntentBits, Partials, Events } = require('discord.js');
 const http = require('http');
 const config = require('./config.json');
-const { g, init, flush } = require('./db');
+const { g, init, initDiscord, flush } = require('./db');
 const { styled } = require('./ui');
 const { check, onJoin: raidJoin } = require('./protect');
 const voice = require('./voice');
@@ -28,10 +28,12 @@ const client = new Client({
 });
 bot.setClient(client);
 
-client.once(Events.ClientReady, () => {
+let booted = false;
+client.once(Events.ClientReady, async () => {
   console.log(`Connecté : ${client.user.tag} (${client.guilds.cache.size} serveur(s))`);
   bot.applyPresence();
-  if (!process.env.GIST_ID || !process.env.GITHUB_TOKEN) console.warn('ATTENTION : GIST_ID / GITHUB_TOKEN absents, les réglages seront perdus au redémarrage sur Render.');
+  await initDiscord(client);
+  booted = true;
   commands.restoreTempbans(client);
   giveaway.restore(client);
   jail.start(client);
@@ -40,7 +42,7 @@ client.once(Events.ClientReady, () => {
 });
 
 client.on(Events.MessageCreate, async (m) => {
-  if (m.author.bot || !m.guild) return;
+  if (!booted || m.author.bot || !m.guild) return;
   const bm = bot.cfg().mode;
   if (bm !== 'on' && !isGlobalOwner(m.author.id)) {
     if (bm === 'maintenance' && m.content.startsWith(PREFIX)) m.reply('Le bot est en maintenance, réessaie plus tard.').catch(() => {});
@@ -92,6 +94,7 @@ client.on(Events.VoiceStateUpdate, (o, n) => voice.onVoice(o, n).catch(() => {})
 
 client.on(Events.InteractionCreate, async (i) => {
   try {
+    if (!booted) return;
     if (bot.cfg().mode !== 'on' && !isGlobalOwner(i.user.id)) {
       if (i.isRepliable()) await i.reply({ content: 'Le bot est indisponible pour le moment.', flags: 64 });
       return;
@@ -109,9 +112,10 @@ client.on(Events.InteractionCreate, async (i) => {
 });
 
 process.on('unhandledRejection', (e) => console.error(e));
+process.on('uncaughtException', (e) => console.error('uncaughtException', e));
 // Render : petit serveur HTTP + auto-ping pour éviter la mise en veille
 if (process.env.PORT) http.createServer((_, r) => r.end('ok')).listen(process.env.PORT);
 if (process.env.RENDER_EXTERNAL_URL) setInterval(() => fetch(process.env.RENDER_EXTERNAL_URL).catch(() => {}), 10 * 60 * 1000);
-for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, async () => { await flush(); process.exit(0); });
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, async () => { await Promise.race([flush(), new Promise((r) => setTimeout(r, 8000))]); process.exit(0); });
 
 init().then(() => client.login(TOKEN));

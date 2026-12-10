@@ -30,21 +30,16 @@ Le `.gitignore` empêche d'envoyer `node_modules`, `data` et `config.local.json`
 
 Le plan gratuit met le service en veille après 15 min sans visite : le bot a un auto-ping toutes les 10 min, et tu peux ajouter une sécurité en créant un moniteur gratuit sur https://uptimerobot.com qui visite l'URL de ton service toutes les 5 min.
 
-## 4. Garder la config (important sur Render gratuit)
-Render gratuit **efface le disque à chaque redémarrage ou redéploiement** : sans sauvegarde externe, tous les réglages du panel, niveaux et giveaways seraient perdus. Le bot peut les sauvegarder dans un Gist GitHub privé :
-1. https://gist.github.com > crée un **secret gist** avec un fichier nommé `db.json` et le contenu `{}`
-2. Copie l'identifiant dans l'URL du gist (la longue suite de lettres/chiffres)
-3. https://github.com/settings/tokens > **Generate new token (classic)** > coche seulement `gist`
-4. Sur Render, ajoute `GIST_ID` (l'identifiant) et `GITHUB_TOKEN` (le token GitHub)
-
-Le bot recharge ses données au démarrage et les sauvegarde quelques secondes après chaque changement.
+## 4. Garder la config
+Aucune clé nécessaire : le bot crée un salon privé `bot-basique-data` (invisible pour tout le monde sauf les admins) dans ton serveur et y sauvegarde ses données automatiquement. Au redémarrage il les recharge. Ne supprime pas ce salon.
+(Optionnel : si `GIST_ID` et `GITHUB_TOKEN` sont définis, le Gist est utilisé à la place.)
 
 ## Variables d'environnement
 | Nom | Rôle |
 |---|---|
 | `TOKEN` | token du bot (obligatoire) |
 | `OWNERS` | IDs owners supplémentaires séparés par des virgules (optionnel, `config.json` contient déjà ton ID) |
-| `GIST_ID`, `GITHUB_TOKEN` | sauvegarde de la config (voir plus haut) |
+| `GIST_ID`, `GITHUB_TOKEN` | optionnel, sauvegarde via Gist au lieu de Discord |
 
 ## Lancer en local (optionnel)
 Crée `config.local.json` (ignoré par Git) :

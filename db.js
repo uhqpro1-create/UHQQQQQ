@@ -26,15 +26,61 @@ async function pushGist() {
   } catch (e) { console.error('Sauvegarde Gist échouée :', e.message); }
 }
 
+// Sauvegarde dans un salon Discord privé (aucune clé nécessaire) quand le Gist n'est pas configuré
+const DCH = 'bot-basique-data';
+let dclient = null, dchan = null, dlast = [], dready = false;
+const useDiscord = () => !(GIST && GH);
+
+async function findDataChannel(client) {
+  for (const guild of client.guilds.cache.values()) {
+    await guild.channels.fetch().catch(() => {});
+    const c = guild.channels.cache.find((x) => x.type === 0 && x.name === DCH);
+    if (c) return c;
+  }
+  const guild = client.guilds.cache.first();
+  if (!guild) return null;
+  return guild.channels.create({ name: DCH, type: 0, topic: 'Sauvegarde automatique du bot. Ne pas supprimer.', permissionOverwrites: [{ id: guild.id, deny: ['ViewChannel'] }] }).catch(() => null);
+}
+
+async function initDiscord(client) {
+  if (!useDiscord()) { dready = true; return; }
+  dclient = client;
+  try {
+    dchan = await findDataChannel(client);
+    if (!dchan) { console.warn('Salon de sauvegarde introuvable/impossible à créer.'); return; }
+    const msgs = await dchan.messages.fetch({ limit: 20 });
+    const mine = [...msgs.values()].filter((m) => m.author.id === client.user.id && m.attachments.some((a) => a.name === 'db.json'));
+    mine.sort((a, b) => b.createdTimestamp - a.createdTimestamp);
+    dlast = mine.map((m) => m.id);
+    if (mine[0]) {
+      const att = mine[0].attachments.find((a) => a.name === 'db.json');
+      const r = await fetch(att.url);
+      const txt = await r.text();
+      if (txt.trim().length > 2) { Object.assign(db, JSON.parse(txt)); console.log('Données chargées depuis Discord.'); }
+    }
+    dready = true; // on n'écrase la sauvegarde qu'après une lecture réussie
+  } catch (e) { console.error('Lecture sauvegarde Discord échouée :', e.message); }
+}
+
+async function pushDiscord() {
+  if (!dready || !dchan) return;
+  try {
+    const m = await dchan.send({ content: new Date().toISOString(), files: [{ attachment: Buffer.from(JSON.stringify(db)), name: 'db.json' }] });
+    const old = dlast; dlast = [m.id];
+    for (const id of old) dchan.messages.delete(id).catch(() => {});
+  } catch (e) { console.error('Sauvegarde Discord échouée :', e.message); }
+}
+
 let timer = null, gtimer = null;
 function save() {
   clearTimeout(timer);
   timer = setTimeout(() => {
     try { fs.mkdirSync(path.dirname(FILE), { recursive: true }); fs.writeFileSync(FILE, JSON.stringify(db, null, 2)); } catch {}
   }, 300);
-  if (GIST && GH) { clearTimeout(gtimer); gtimer = setTimeout(pushGist, 5000); }
+  clearTimeout(gtimer);
+  gtimer = setTimeout(() => (useDiscord() ? pushDiscord() : pushGist()), 5000);
 }
-const flush = async () => { try { fs.mkdirSync(path.dirname(FILE), { recursive: true }); fs.writeFileSync(FILE, JSON.stringify(db, null, 2)); } catch {} await pushGist(); };
+const flush = async () => { try { fs.mkdirSync(path.dirname(FILE), { recursive: true }); fs.writeFileSync(FILE, JSON.stringify(db, null, 2)); } catch {} await (useDiscord() ? pushDiscord() : pushGist()); };
 
 const defaults = () => ({
   owners: [], protectedRoles: [], logs: null,
@@ -91,4 +137,4 @@ function g(id) {
   return cur;
 }
 
-module.exports = { db, g, save, init, flush };
+module.exports = { db, g, save, init, initDiscord, flush };
