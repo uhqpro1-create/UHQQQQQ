@@ -6,7 +6,7 @@ const {
 const config = require('./config.json');
 
 const color = parseInt((config.color || '#2b2d31').replace('#', ''), 16);
-const footer = config.footer || 'Bot';
+const footer = config.footer || '';
 const V2 = MessageFlags.IsComponentsV2;
 const EPH = MessageFlags.Ephemeral;
 const NOPING = { parse: [] };
@@ -20,8 +20,10 @@ function card({ title, body, rows = [], image = null }) {
     c.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
     for (const r of rows) c.addActionRowComponents(r);
   }
-  c.addSeparatorComponents(new SeparatorBuilder().setDivider(false).setSpacing(SeparatorSpacingSize.Small));
-  c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# ${footer}`));
+  if (footer) {
+    c.addSeparatorComponents(new SeparatorBuilder().setDivider(false).setSpacing(SeparatorSpacingSize.Small));
+    c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# ${footer}`));
+  }
   return c;
 }
 
@@ -54,7 +56,7 @@ function styled(text, style, ping) {
   if (style === 'embed') {
     return {
       content: ping || undefined,
-      embeds: [new EmbedBuilder().setColor(color).setDescription(text.slice(0, 4000)).setFooter({ text: footer })],
+      embeds: [(() => { const e = new EmbedBuilder().setColor(color).setDescription(text.slice(0, 4000)); if (footer) e.setFooter({ text: footer }); return e; })()],
       allowedMentions: allowed
     };
   }

@@ -10,6 +10,7 @@ const keys = require('./keys');
 const { log } = require('./logs');
 const rolepanel = require('./rolepanel');
 const avis = require('./avis');
+const dmbtn = require('./dmbtn');
 
 const verifyRolesOf = (gc) => (gc.verifyRoles && gc.verifyRoles.length ? gc.verifyRoles : (gc.verifyRole ? [gc.verifyRole] : []));
 const denied = (m) => m.reply(info('You cannot use this command.')).then((s) => del(s, 5000)).catch(() => {});
@@ -39,6 +40,26 @@ async function run(m, cmd, args) {
   if (cmd === 'avis') {
     if (!can(m.member, 'avis')) return denied(m);
     await avis.sendPanel(m.channel);
+    return m.delete().catch(() => {});
+  }
+
+  if (cmd === 'dmbtn' || cmd === 'dmpanel') {
+    if (!can(m.member, 'dmbtn')) return denied(m);
+    await dmbtn.sendPanel(m.channel);
+    return m.delete().catch(() => {});
+  }
+
+  if (cmd === 'israel') {
+    if (!can(m.member, 'israel')) return denied(m);
+    gc.trap = gc.trap || { channel: null };
+    if (/^(off|stop|disable)$/i.test(args.trim())) {
+      gc.trap.channel = null; save();
+      return m.reply(info('Trap channel disabled.'));
+    }
+    const ch = m.mentions.channels.first() || m.channel;
+    gc.trap.channel = ch.id; save();
+    await ch.send(msg(card({ title: 'Do not write here', body: 'This channel is a trap. **Any message sent here = instant ban** and your messages from the last 7 days are deleted.' }))).catch(() => {});
+    if (ch.id !== m.channel.id) await m.reply(info(`Trap channel set: ${ch}.`)).catch(() => {});
     return m.delete().catch(() => {});
   }
 
@@ -76,13 +97,20 @@ async function run(m, cmd, args) {
     if (!can(m.member, 'msg')) return denied(m);
     const att = m.attachments.first();
     if (!args && !att) return m.reply(info('Usage: `+msg <text>` (you can attach an image or a gif)'));
-    const embed = new EmbedBuilder().setColor(color).setFooter({ text: footer });
-    if (args) embed.setDescription(args.slice(0, 4000));
-    const payload = { embeds: [embed], allowedMentions: { parse: [] } };
-    if (att) {
-      const name = att.name || 'image.png';
-      payload.files = [new AttachmentBuilder(att.url, { name })];
-      embed.setImage(`attachment://${name}`);
+    const style = gc.msgStyle || 'embed';
+    const name = att ? (att.name || 'image.png') : null;
+    const files = att ? [new AttachmentBuilder(att.url, { name })] : [];
+    let payload;
+    if (style === 'plain') {
+      payload = { content: (args || '\u200b').slice(0, 2000), files, allowedMentions: { parse: [] } };
+    } else if (style === 'v2') {
+      payload = { ...msg(card({ body: args || '\u200b', image: att ? `attachment://${name}` : null })), files };
+    } else {
+      const embed = new EmbedBuilder().setColor(color);
+      if (footer) embed.setFooter({ text: footer });
+      if (args) embed.setDescription(args.slice(0, 4000));
+      if (att) embed.setImage(`attachment://${name}`);
+      payload = { embeds: [embed], files, allowedMentions: { parse: [] } };
     }
     await m.channel.send(payload);
     return m.delete().catch(() => {});
@@ -156,6 +184,7 @@ async function handle(i) {
   if (await keys.handle(i)) return true;
   if (await rolepanel.handle(i)) return true;
   if (await avis.handle(i)) return true;
+  if (await dmbtn.handle(i)) return true;
   if (await giveaway.handle(i)) return true;
   if (i.isButton() && i.customId === 'vf:go') {
     const gc = g(i.guild.id);
@@ -172,4 +201,19 @@ async function handle(i) {
   return false;
 }
 
-module.exports = { run, handle, welcomeText, noteDelete };
+// Salon piège : toute personne qui écrit dedans est bannie, messages des 7 derniers jours supprimés
+async function trap(m) {
+  const gc = g(m.guild.id);
+  if (!gc.trap || !gc.trap.channel || m.channel.id !== gc.trap.channel) return false;
+  const mem = m.member || await m.guild.members.fetch(m.author.id).catch(() => null);
+  if (mem && (isOwner(m.guild, m.author.id) || mem.permissions.has('Administrator') || mem.permissions.has('BanMembers') || mem.permissions.has('ManageGuild'))) return false;
+  try {
+    await m.guild.members.ban(m.author.id, { deleteMessageSeconds: 7 * 24 * 3600, reason: 'Trap channel (+israel)' });
+    log(m.guild, `**Salon piège** : ${m.author} (${m.author.id}) banni, messages des 7 derniers jours supprimés`, 'mod');
+  } catch {
+    m.delete().catch(() => {});
+  }
+  return true;
+}
+
+module.exports = { run, handle, welcomeText, noteDelete, trap };

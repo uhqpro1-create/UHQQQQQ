@@ -12,10 +12,11 @@ const bot = require('./bot');
 const jail = require('./jail');
 const rolepanel = require('./rolepanel');
 const avis = require('./avis');
+const dmbtn = require('./dmbtn');
 const { log } = require('./logs');
 
 const PREFIX = config.prefix || '+';
-const PAGE_NAMES = ['Accueil', 'Protections', 'Owners', 'Permissions', 'Messages et bienvenue', 'Tickets', 'Rank', 'Outils', 'Niveaux', 'Jail', 'Logs', 'Keys', 'Statut du bot', 'Vocaux perso', 'Types de tickets', 'Panel de rôles', 'Avis'];
+const PAGE_NAMES = ['Accueil', 'Protections', 'Owners', 'Permissions', 'Messages et bienvenue', 'Tickets', 'Rank', 'Outils', 'Niveaux', 'Jail', 'Logs', 'Keys', 'Statut du bot', 'Vocaux perso', 'Types de tickets', 'Panel de rôles', 'Avis', 'Message privé (DM)'];
 const N = PAGE_NAMES.length;
 const typeSel = new Map(); // id du serveur -> type de ticket choisi
 const curType = (guild, gc) => { const o = gc.ticket.options.slice(0, 25); const s = typeSel.get(guild.id); return o.includes(s) ? s : o[0]; };
@@ -113,13 +114,14 @@ const PAGES = [
     title: 'Messages, bienvenue et autorôle',
     body: [
       `**Style** (bienvenue, dmall) : ${STYLE_LABEL[gc.style]}`,
+      `**Style de ${PREFIX}msg** : ${STYLE_LABEL[gc.msgStyle || 'embed']}`,
       `**Bienvenue** : ${gc.welcome.on ? 'ON' : 'OFF'} dans ${gc.welcome.channel ? `<#${gc.welcome.channel}>` : '*aucun salon*'}`,
       `Message : ${gc.welcome.message}`,
       `*Variables : {user} {server} {count}. Pour un emoji du serveur, colle sa forme brute (voir \`${PREFIX}emojis\`).*`,
       `**Autorôle** : ${list(gc.autorole, R)}`
     ].join('\n'),
     rows: [
-      row(btn('ms:style', `Style : ${STYLE_LABEL[gc.style]}`), tog('ms:wtoggle', 'Bienvenue', gc.welcome.on), btn('ms:wedit', 'Modifier le message')),
+      row(btn('ms:style', `Style : ${STYLE_LABEL[gc.style]}`), btn('ms:msgstyle', `${PREFIX}msg : ${STYLE_LABEL[gc.msgStyle || 'embed']}`), tog('ms:wtoggle', 'Bienvenue', gc.welcome.on), btn('ms:wedit', 'Modifier le message')),
       chanSel(guild, 'ms:wchan', 'Salon de bienvenue', gc.welcome.channel, [ChannelType.GuildText]),
       roleSel(guild, 'ms:autorole', 'Autorôle (donné à l\'arrivée)', gc.autorole, 5)
     ]
@@ -164,7 +166,7 @@ const PAGES = [
       `Salons : ${list(gc.fastping, (c) => `<#${c}>`)}`,
       '',
       `**Vérification** (\`${PREFIX}verif\` envoie le message) : rôles donnés au clic : ${list(gc.verifyRoles.length ? gc.verifyRoles : (gc.verifyRole ? [gc.verifyRole] : []), R)}  |  rôles retirés : ${list(gc.verifyRemove, R)}`,
-      `Titre : ${gc.verify.title}\nMessage : ${gc.verify.message}\nImage : ${gc.verify.image || '*aucune*'}  |  Bouton : ${gc.verify.label}`
+      `Titre : ${gc.verify.title || '*aucun*'}\nMessage : ${gc.verify.message}\nImage : ${gc.verify.image || '*aucune*'}  |  Bouton : ${gc.verify.label}`
     ].join('\n'),
     rows: [
       chanMulti(guild, 'ou:fast', 'Salons du fast ping', gc.fastping, [ChannelType.GuildText]),
@@ -348,6 +350,24 @@ const PAGES = [
         chanSel(guild, 'ac:send', 'Envoyer le panel d\'avis dans...', null, [ChannelType.GuildText])
       ]
     };
+  },
+  // 17 Message privé (DM)
+  (guild, gc) => {
+    const d = gc.dmbtn;
+    return {
+      title: 'Message privé (DM)',
+      body: [
+        `**Panel** — Titre : ${d.title}\n**Message** : ${d.message}\n**Libellé du bouton** : ${d.label}\n**Image du panel** : ${d.image || '*aucune*'}`,
+        '',
+        `**MP envoyé** — Titre : ${d.embedTitle || '*aucun*'}\n**Message** : ${d.embedMessage}\n**Image** : ${d.embedImage || '*aucune*'}`,
+        '',
+        `Les membres cliquent sur le bouton du panel : le bot leur envoie le message ci-dessus en MP (embed). Variables disponibles : {user}, {server}. \`${PREFIX}dmbtn\` envoie aussi le panel dans le salon.`
+      ].join('\n'),
+      rows: [
+        row(btn('dc:edit', 'Modifier le panel'), btn('dc:embed', 'Modifier le message MP')),
+        chanSel(guild, 'dc:send', 'Envoyer le panel dans...', null, [ChannelType.GuildText])
+      ]
+    };
   }
 ];
 
@@ -361,7 +381,7 @@ function view(guild, p, uid) {
 
 async function handle(i) {
   const id = i.customId;
-  if (!/^(nav|pr|ow|pm|ms|tkc|rk|sb|vp|ou|xp|jl|lg|kc|tt|rc|ac):/.test(id)) return false;
+  if (!/^(nav|pr|ow|pm|ms|tkc|rk|sb|vp|ou|xp|jl|lg|kc|tt|rc|ac|dc):/.test(id)) return false;
   if (!i.guild) return true;
   if (!isOwner(i.guild, i.user.id)) { await i.reply({ content: 'Réservé aux owners.', flags: EPH }); return true; }
 
@@ -390,6 +410,7 @@ async function handle(i) {
 
   // Messages
   if (id === 'ms:style') { gc.style = STYLES[(STYLES.indexOf(gc.style) + 1) % STYLES.length]; save(); await refresh(); return true; }
+  if (id === 'ms:msgstyle') { gc.msgStyle = STYLES[(STYLES.indexOf(gc.msgStyle || 'embed') + 1) % STYLES.length]; save(); await refresh(); return true; }
   if (id === 'ms:wtoggle') { gc.welcome.on = !gc.welcome.on; save(); await refresh(); return true; }
   if (id === 'ms:wchan') { gc.welcome.channel = first(); save(); await refresh(); return true; }
   if (id === 'ms:autorole') { gc.autorole = [...i.values]; save(); await refresh(); return true; }
@@ -437,7 +458,7 @@ async function handle(i) {
   if (id === 'ou:vmsg') {
     const v = gc.verify;
     await i.showModal(modal('ou:vmodal', 'Message de vérification', [
-      { id: 'title', label: 'Titre', required: true, max: 200, value: v.title },
+      { id: 'title', label: 'Titre (vide = aucun titre)', required: false, max: 200, value: v.title },
       { id: 'message', label: 'Message', long: true, required: true, max: 1500, value: v.message },
       { id: 'image', label: 'Image ou gif (lien, vide = aucune)', max: 500, value: v.image },
       { id: 'label', label: 'Texte du bouton', required: true, max: 80, value: v.label }
@@ -446,7 +467,7 @@ async function handle(i) {
   }
   if (id === 'ou:vmodal') {
     const f = i.fields;
-    gc.verify = { title: f.getTextInputValue('title'), message: f.getTextInputValue('message'), image: f.getTextInputValue('image').trim() || null, label: f.getTextInputValue('label') };
+    gc.verify = { title: f.getTextInputValue('title').trim(), message: f.getTextInputValue('message'), image: f.getTextInputValue('image').trim() || null, label: f.getTextInputValue('label') };
     save(); await refresh(); return true;
   }
   if (id === 'ou:fast') { gc.fastping = [...i.values]; save(); await refresh(); return true; }
@@ -654,6 +675,44 @@ async function handle(i) {
       await refresh();
       if (ch) {
         const sent = await avis.sendPanel(ch).then(() => true).catch(() => false);
+        await i.followUp({ content: sent ? `Panel envoyé dans ${ch}.` : 'Impossible d\'envoyer le panel (permissions ?).', flags: EPH });
+      }
+      return true;
+    }
+    save(); await refresh(); return true;
+  }
+
+  // Message privé (DM)
+  if (id.startsWith('dc:')) {
+    const d = gc.dmbtn;
+    if (id === 'dc:edit') {
+      await i.showModal(modal('dc:modal', 'Panel du message privé', [
+        { id: 'title', label: 'Titre du panel', required: true, max: 200, value: d.title },
+        { id: 'message', label: 'Message du panel', long: true, required: true, max: 1500, value: d.message },
+        { id: 'label', label: 'Libellé du bouton', required: true, max: 80, value: d.label },
+        { id: 'image', label: 'Image ou gif du panel (lien, vide = aucune)', max: 500, value: d.image }
+      ]));
+      return true;
+    } else if (id === 'dc:modal') {
+      const f = i.fields;
+      d.title = f.getTextInputValue('title'); d.message = f.getTextInputValue('message');
+      d.label = f.getTextInputValue('label'); d.image = f.getTextInputValue('image').trim() || null;
+    } else if (id === 'dc:embed') {
+      await i.showModal(modal('dc:embedmodal', 'Message envoyé en MP', [
+        { id: 'etitle', label: 'Titre du MP (vide = aucun)', max: 200, value: d.embedTitle },
+        { id: 'emessage', label: 'Message du MP ({user} {server})', long: true, required: true, max: 1800, value: d.embedMessage },
+        { id: 'eimage', label: 'Image ou gif du MP (lien, vide = aucune)', max: 500, value: d.embedImage }
+      ]));
+      return true;
+    } else if (id === 'dc:embedmodal') {
+      const f = i.fields;
+      d.embedTitle = f.getTextInputValue('etitle').trim() || null;
+      d.embedMessage = f.getTextInputValue('emessage'); d.embedImage = f.getTextInputValue('eimage').trim() || null;
+    } else if (id === 'dc:send') {
+      const ch = i.guild.channels.cache.get(first());
+      await refresh();
+      if (ch) {
+        const sent = await dmbtn.sendPanel(ch).then(() => true).catch(() => false);
         await i.followUp({ content: sent ? `Panel envoyé dans ${ch}.` : 'Impossible d\'envoyer le panel (permissions ?).', flags: EPH });
       }
       return true;
