@@ -49,6 +49,8 @@ async function run(m, cmd, args) {
     return m.delete().catch(() => {});
   }
 
+  if (cmd === 'staff') return require('./mp').command(m);
+
   if (cmd === 'israel') {
     if (!can(m.member, 'israel')) return denied(m);
     gc.trap = gc.trap || { channel: null };

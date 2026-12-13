@@ -1,7 +1,7 @@
 const { Client, GatewayIntentBits, Partials, Events } = require('discord.js');
 const http = require('http');
 const config = require('./config.json');
-const { g, init, flush } = require('./db');
+const { g, init, flush, initDiscord } = require('./db');
 const { styled } = require('./ui');
 const { check, onJoin: raidJoin } = require('./protect');
 const voice = require('./voice');
@@ -11,6 +11,7 @@ const panel = require('./panel');
 const tickets = require('./tickets');
 const bot = require('./bot');
 const extras = require('./extras');
+const mp = require('./mp');
 const giveaway = require('./giveaway');
 const xp = require('./xp');
 const jail = require('./jail');
@@ -23,15 +24,15 @@ if (!TOKEN) { console.error('Aucun token : définis la variable TOKEN (Render) o
 const PREFIX = config.prefix || '+';
 
 const client = new Client({
-  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildVoiceStates, GatewayIntentBits.MessageContent],
+  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages, GatewayIntentBits.DirectMessages, GatewayIntentBits.GuildVoiceStates, GatewayIntentBits.MessageContent],
   partials: [Partials.Channel]
 });
 bot.setClient(client);
 
-client.once(Events.ClientReady, () => {
+client.once(Events.ClientReady, async () => {
   console.log(`Connecté : ${client.user.tag} (${client.guilds.cache.size} serveur(s))`);
+  await initDiscord(client);
   bot.applyPresence();
-  if (!process.env.GIST_ID || !process.env.GITHUB_TOKEN) console.warn('ATTENTION : GIST_ID / GITHUB_TOKEN absents, les réglages seront perdus au redémarrage sur Render.');
   commands.restoreTempbans(client);
   giveaway.restore(client);
   jail.start(client);
@@ -40,7 +41,11 @@ client.once(Events.ClientReady, () => {
 });
 
 client.on(Events.MessageCreate, async (m) => {
-  if (m.author.bot || !m.guild) return;
+  if (m.author.bot) return;
+  if (!m.guild) {
+    if (bot.cfg().mode === 'on' || isGlobalOwner(m.author.id)) mp.onDM(m, client).catch((e) => console.error('MP :', e.message));
+    return;
+  }
   if (await extras.trap(m)) return;
   const bm = bot.cfg().mode;
   if (bm !== 'on' && !isGlobalOwner(m.author.id)) {
@@ -50,6 +55,7 @@ client.on(Events.MessageCreate, async (m) => {
   if (!m.member) await m.guild.members.fetch(m.author.id).catch(() => {});
   if (await check(m)) return;
   tickets.onMessage(m).catch(() => {});
+  if (await mp.onGuildMessage(m).catch(() => false)) return;
   if (!m.content.startsWith(PREFIX)) { xp.onMessage(m).catch(() => {}); return; }
   const raw = m.content.slice(PREFIX.length);
   const cmd = raw.split(/\s+/)[0].toLowerCase();
@@ -97,6 +103,7 @@ client.on(Events.InteractionCreate, async (i) => {
       if (i.isRepliable()) await i.reply({ content: 'Le bot est indisponible pour le moment.', flags: 64 });
       return;
     }
+    if (await mp.handle(i)) return;
     if (await panel.handle(i)) return;
     if (await tickets.handle(i)) return;
     if (await voice.handle(i)) return;

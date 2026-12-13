@@ -78,5 +78,21 @@ Boutons ou menu déroulant. Chaque **type de ticket** peut avoir son **rôle sta
 Page 13 : ON / Maintenance / OFF, type (joue, regarde, écoute, stream...), présence, texte, lien du stream, rotation de textes. Commandes : `+statut <texte>`, `+stream <texte> [lien twitch/youtube]`.
 
 ## Autres
-`+kick`, `+warn` (3 avertissements = mute 1 h), `+warns`, `+clearwarns`, `+vkick`, `+snipe`, `+buy` (bouton 🛒 qui ouvre un ticket « Buy »), `+israel` (salon piège : message = ban + messages des 7 derniers jours supprimés, `+israel off` pour couper), vocaux perso (join to create), anti-raid, `+dmall speed`, `+msg`, `+lock`, `+giveaway`, niveaux, jail, logs.
+`+kick`, `+warn` (3 avertissements = mute 1 h), `+warns`, `+clearwarns`, `+vkick`, `+snipe`, `+buy` (juste un bouton 🛒 qui ouvre un ticket « Buy »), `+israel` (salon piège : message = ban + messages des 7 derniers jours supprimés, `+israel off` pour couper), vocaux perso (join to create), anti-raid, `+dmall speed`, `+msg`, `+lock`, `+giveaway`, niveaux, jail, logs.
 Aucun pied de message par défaut (champ `footer` de `config.json`, vide = rien).
+
+
+## Mémoire du bot
+
+Le bot crée (si besoin) un salon privé `bot-basique-data` et y garde un message avec `db.json` en pièce jointe, mis à jour après chaque changement. Au démarrage il relit ce fichier et récupère tous ses réglages, même si Render a effacé le disque. Ne supprime pas ce salon et ne donne pas accès aux membres (il contient les keys). Le Gist GitHub (`GIST_ID` / `GITHUB_TOKEN`) reste possible en plus.
+
+## Conversations staff (`+staff`)
+
+`+staff` envoie un panneau, tout le reste se fait avec des boutons.
+
+- **💬 New conversation** : tu choisis la personne dans un menu, tu écris un premier message (optionnel), et le bot lui écrit en MP en embed avec ton nom. Un salon privé est créé.
+- Dans ce salon, tout ce que le staff écrit est envoyé en MP (embed avec le nom, images et fichiers inclus). `//` au début = note interne. Les réponses de la personne reviennent dans le salon avec ses photos et fichiers.
+- Si quelqu'un écrit au bot en MP, une conversation s'ouvre toute seule.
+- Boutons de chaque conversation : **Take / Release**, **Close**, **Full conversation** (un `.txt`, aussi côté personne en MP).
+- **⚙️ Settings** (admins) : menu du rôle staff, menu de la catégorie, bouton pour activer ou couper les MP entrants. Sans réglage, le rôle staff et la catégorie des tickets sont utilisés.
+- À la fermeture : transcript dans les logs (type Tickets) et envoyé à la personne, puis le salon est supprimé.

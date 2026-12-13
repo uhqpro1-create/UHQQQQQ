@@ -44,11 +44,7 @@ function panelView(guild) {
   return msg(card({ title: t.title, body: t.message, image: t.image, rows: [r] }));
 }
 const sendPanel = (channel) => channel.send(panelView(channel.guild));
-const sendBuyPanel = (channel) => channel.send(msg(card({
-  title: 'Buy',
-  body: 'Click the button below to open a ticket and buy.',
-  rows: [row(btn('tk:buy', 'Buy', ButtonStyle.Success, '🛒'))]
-})));
+const sendBuyPanel = (channel) => channel.send(msg(row(btn('tk:buy', 'Buy', ButtonStyle.Success, '🛒'))));
 
 // Textes du ticket selon la langue choisie (fr / en). Par défaut : anglais.
 const TXT = {

@@ -82,6 +82,7 @@ const HELP = [
   ['avis', 'avis', 'Send the review panel'],
   ['dmbtn', 'dmbtn', 'Send the DM panel (button that DMs an embed to whoever clicks it)'],
   ['israel [#channel] / israel off', 'israel', 'Trap channel: anyone who writes there is banned and their last 7 days of messages are deleted'],
+  ['staff', 'staff', 'Send the staff panel: start private conversations with users through the bot (buttons)'],
   ['snipe', 'snipe', 'Last deleted message in the channel'],
   ['statut <text> / stream <text> [link]', 'bot', 'Change the bot status (bot owner)'],
   ['keyP', 'keys', 'Send the public key panel (Validate / View my key)'],

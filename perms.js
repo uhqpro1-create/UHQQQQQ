@@ -8,7 +8,7 @@ const CMDS = {
   rank: P.ManageRoles, dmall: P.Administrator, re: P.ManageChannels, ticket: P.ManageGuild, buy: P.ManageGuild,
   msg: P.ManageMessages, lock: P.ManageChannels, slowmode: P.ManageChannels, giveaway: P.ManageGuild, verif: P.ManageGuild,
   kick: P.KickMembers, warn: P.ModerateMembers, vkick: P.MoveMembers, snipe: P.ManageMessages,
-  rolepanel: P.ManageRoles, avis: P.ManageGuild, dmbtn: P.ManageGuild, israel: P.BanMembers
+  rolepanel: P.ManageRoles, avis: P.ManageGuild, dmbtn: P.ManageGuild, israel: P.BanMembers, staff: P.ManageMessages, staffcfg: P.ManageGuild
 };
 
 const ENV_OWNERS = (process.env.OWNERS || '').split(',').map((x) => x.trim()).filter(Boolean);
