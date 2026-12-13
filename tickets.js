@@ -44,6 +44,11 @@ function panelView(guild) {
   return msg(card({ title: t.title, body: t.message, image: t.image, rows: [r] }));
 }
 const sendPanel = (channel) => channel.send(panelView(channel.guild));
+const sendBuyPanel = (channel) => channel.send(msg(card({
+  title: 'Buy',
+  body: 'Click the button below to open a ticket and buy.',
+  rows: [row(btn('tk:buy', 'Buy', ButtonStyle.Success, '🛒'))]
+})));
 
 // Textes du ticket selon la langue choisie (fr / en). Par défaut : anglais.
 const TXT = {
@@ -146,11 +151,11 @@ async function transcript(ch) {
   }).join('\n');
 }
 
-async function openTicket(i, idx) {
+async function openTicket(i, idx, forced) {
   const gc = g(i.guild.id);
   const t = gc.ticket;
   const opts = optionsOf(t);
-  const label = (opts[idx] || opts[0]).replace(/:/g, '-');
+  const label = (forced || opts[idx] || opts[0]).replace(/:/g, '-');
   const existing = i.guild.channels.cache.find((c) => c.topic && c.topic.startsWith(`ticket:${i.user.id}:`));
   if (existing) return i.reply({ content: `You already have a ticket: ${existing}`, flags: EPH });
   await i.deferReply({ flags: EPH });
@@ -188,6 +193,7 @@ async function handle(i) {
   if (!i.guild) return true;
   const gc = g(i.guild.id);
 
+  if (i.isButton() && id === 'tk:buy') { await openTicket(i, 0, 'Buy'); return true; }
   if (i.isButton() && id.startsWith('tk:open:')) { await openTicket(i, parseInt(id.split(':')[2], 10) || 0); return true; }
   if (i.isStringSelectMenu() && id === 'tk:menu') { await openTicket(i, parseInt(i.values[0], 10) || 0); return true; }
 
@@ -247,4 +253,4 @@ async function handle(i) {
   return false;
 }
 
-module.exports = { panelView, sendPanel, handle, onMessage, isStaff, waitingChannels, progressChannels, ticketChannels };
+module.exports = { panelView, sendPanel, sendBuyPanel, handle, onMessage, isStaff, waitingChannels, progressChannels, ticketChannels };

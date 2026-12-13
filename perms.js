@@ -5,7 +5,7 @@ const { g } = require('./db');
 // Permission Discord utilisée par défaut quand aucun rôle n'est réglé dans le panel
 const CMDS = {
   ban: P.BanMembers, mute: P.ModerateMembers, clear: P.ManageMessages,
-  rank: P.ManageRoles, dmall: P.Administrator, re: P.ManageChannels, ticket: P.ManageGuild,
+  rank: P.ManageRoles, dmall: P.Administrator, re: P.ManageChannels, ticket: P.ManageGuild, buy: P.ManageGuild,
   msg: P.ManageMessages, lock: P.ManageChannels, slowmode: P.ManageChannels, giveaway: P.ManageGuild, verif: P.ManageGuild,
   kick: P.KickMembers, warn: P.ModerateMembers, vkick: P.MoveMembers, snipe: P.ManageMessages,
   rolepanel: P.ManageRoles, avis: P.ManageGuild, dmbtn: P.ManageGuild, israel: P.BanMembers

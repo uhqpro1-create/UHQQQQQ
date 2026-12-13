@@ -78,5 +78,5 @@ Boutons ou menu déroulant. Chaque **type de ticket** peut avoir son **rôle sta
 Page 13 : ON / Maintenance / OFF, type (joue, regarde, écoute, stream...), présence, texte, lien du stream, rotation de textes. Commandes : `+statut <texte>`, `+stream <texte> [lien twitch/youtube]`.
 
 ## Autres
-`+kick`, `+warn` (3 avertissements = mute 1 h), `+warns`, `+clearwarns`, `+vkick`, `+snipe`, `+israel` (salon piège : message = ban + messages des 7 derniers jours supprimés, `+israel off` pour couper), vocaux perso (join to create), anti-raid, `+dmall speed`, `+msg`, `+lock`, `+giveaway`, niveaux, jail, logs.
+`+kick`, `+warn` (3 avertissements = mute 1 h), `+warns`, `+clearwarns`, `+vkick`, `+snipe`, `+buy` (bouton 🛒 qui ouvre un ticket « Buy »), `+israel` (salon piège : message = ban + messages des 7 derniers jours supprimés, `+israel off` pour couper), vocaux perso (join to create), anti-raid, `+dmall speed`, `+msg`, `+lock`, `+giveaway`, niveaux, jail, logs.
 Aucun pied de message par défaut (champ `footer` de `config.json`, vide = rien).

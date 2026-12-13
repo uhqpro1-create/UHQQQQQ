@@ -72,6 +72,7 @@ const HELP = [
   ['dmall [speed] [mention] [@role] <message>', 'dmall', 'DM the whole server (speed = fast)'],
   ['re', 're', 'Reset the channel'],
   ['ticket', 'ticket', 'Send the ticket panel'],
+  ['buy', 'buy', 'Send a Buy button that opens a ticket'],
   ['msg <text> (+ image)', 'msg', 'Repost your message (style set in +panel)'],
   ['lock / unlock [#channel]', 'lock', 'Lock / unlock a channel (text or voice)'],
   ['slowmode <seconds>', 'slowmode', 'Slowmode'],
@@ -118,6 +119,11 @@ async function run(m, cmd, args) {
     return m.reply(panel.view(m.guild, 0, m.author.id));
   }
 
+  if (cmd === 'buy') {
+    if (!can(m.member, 'buy')) return reply(m, 'You cannot use this command.', 5000);
+    await tickets.sendBuyPanel(m.channel);
+    return m.delete().catch(() => {});
+  }
   if (cmd === 'ticket') {
     if (!can(m.member, 'ticket')) return reply(m, 'You cannot use this command.', 5000);
     await tickets.sendPanel(m.channel);
