@@ -52,11 +52,15 @@ function relayEmbed({ name, icon, text, image, links, hasFiles }) {
   return e;
 }
 
+// Côté personne en MP : jamais le nom du staff, seulement le serveur
+const anon = (guild) => ({ name: guild ? `${guild.name} Staff` : 'Staff', icon: guild ? guild.iconURL() : null });
+
 const viewRow = (uid) => row(btn(`mm:view:${uid}`, 'View full conversation', ButtonStyle.Secondary));
 
 // Envoie un embed + fichiers ; si l'envoi avec fichiers échoue (trop lourd...), renvoie avec les liens
 async function deliver(target, p, e) {
-  const base = { components: [viewRow(p.uid)], allowedMentions: { parse: [] } };
+  const base = { allowedMentions: { parse: [] } };
+  if (!p.noView) base.components = [viewRow(p.uid)];
   try {
     return await target.send({ ...base, embeds: [e], files: p.files });
   } catch (err) {
@@ -105,7 +109,7 @@ const dm = (client, uid, text) => client.users.fetch(uid).then((u) => u.send({ e
 async function setClaim(client, conv, member) {
   conv.claimedBy = member ? member.id : null;
   save();
-  if (member) dm(client, conv.user, `**${member.displayName}** is now handling your conversation.`);
+  if (member) dm(client, conv.user, 'A staff member is now handling your conversation.');
 }
 
 // ---------- Ouverture ----------
@@ -141,9 +145,10 @@ async function relayToUser(client, conv, member, text, atts) {
   const user = await client.users.fetch(conv.user).catch(() => null);
   if (!user) return false;
   const f = prep(atts);
-  const embedArgs = { name: member.displayName, icon: member.displayAvatarURL(), text, image: f.image, links: f.links, hasFiles: f.files.length > 0 };
+  const who = anon(client.guilds.cache.get(conv.guild));
+  const embedArgs = { name: who.name, icon: who.icon, text, image: f.image, links: f.links, hasFiles: f.files.length > 0 };
   try {
-    await deliver(user, { uid: conv.user, files: f.files, urls: f.urls, embedArgs }, relayEmbed(embedArgs));
+    await deliver(user, { uid: conv.user, files: f.files, urls: f.urls, embedArgs, noView: true }, relayEmbed(embedArgs));
   } catch { return false; }
   rec(conv, 'staff', member.displayName, text, f.names);
   save();
@@ -229,10 +234,7 @@ async function closeConv(client, conv, by, reason) {
   }
   const u = await client.users.fetch(conv.user).catch(() => null);
   if (u) {
-    u.send({
-      embeds: [new EmbedBuilder().setColor(color).setDescription(`Your conversation with the staff of **${gd ? gd.name : 'the server'}** was closed${reason ? `: ${reason}` : '.'}`)],
-      files: [new AttachmentBuilder(Buffer.from(text, 'utf8'), { name })]
-    }).catch(() => {});
+    u.send({ embeds: [new EmbedBuilder().setColor(color).setDescription(`Your conversation with the staff of **${gd ? gd.name : 'the server'}** was closed${reason ? `: ${reason}` : '.'}`)] }).catch(() => {});
   }
   delete store().convs[conv.user];
   save();
@@ -275,9 +277,11 @@ async function startConv(guild, member, target, text) {
   if (exist) { delete S.convs[target.id]; save(); }
   const { conv, ch } = await openConv(guild, target, member);
   const intro = text || `A staff member of **${guild.name}** opened a conversation with you. Reply to this message to answer.`;
+  const who = anon(guild);
+  const dmArgs = { name: who.name, icon: who.icon, text: intro, image: null, links: [], hasFiles: false };
   const embedArgs = { name: member.displayName, icon: member.displayAvatarURL(), text: intro, image: null, links: [], hasFiles: false };
   try {
-    await deliver(target, { uid: conv.user, files: [], urls: [], embedArgs }, relayEmbed(embedArgs));
+    await deliver(target, { uid: conv.user, files: [], urls: [], embedArgs: dmArgs, noView: true }, relayEmbed(dmArgs));
   } catch {
     delete S.convs[target.id]; save();
     ch.delete().catch(() => {});
@@ -341,7 +345,7 @@ async function handle(i) {
   if (!conv) { await i.reply({ content: 'This conversation is over.', ...eph }); return true; }
 
   if (act === 'view') {
-    const ok = i.guild ? isStaff(i.member, g(i.guild.id)) : i.user.id === uid;
+    const ok = i.guild ? isStaff(i.member, g(i.guild.id)) : false;
     if (!ok) { await i.reply({ content: 'Not allowed.', ...eph }); return true; }
     const gd = i.client.guilds.cache.get(conv.guild);
     const text = transcriptOf(conv, gd ? gd.name : 'server');

@@ -90,9 +90,9 @@ Le bot crée (si besoin) un salon privé `bot-basique-data` et y garde un messag
 
 `+staff` envoie un panneau, tout le reste se fait avec des boutons.
 
-- **💬 New conversation** : tu choisis la personne dans un menu, tu écris un premier message (optionnel), et le bot lui écrit en MP en embed avec ton nom. Un salon privé est créé.
-- Dans ce salon, tout ce que le staff écrit est envoyé en MP (embed avec le nom, images et fichiers inclus). `//` au début = note interne. Les réponses de la personne reviennent dans le salon avec ses photos et fichiers.
+- **💬 New conversation** : tu choisis la personne dans un menu, tu écris un premier message (optionnel), et le bot lui écrit en MP en embed au nom du serveur, sans révéler qui du staff écrit. Un salon privé est créé.
+- Dans ce salon, tout ce que le staff écrit est envoyé en MP (embed anonyme au nom du serveur, images et fichiers inclus ; le salon garde qui a répondu). `//` au début = note interne. Les réponses de la personne reviennent dans le salon avec ses photos et fichiers.
 - Si quelqu'un écrit au bot en MP, une conversation s'ouvre toute seule.
-- Boutons de chaque conversation : **Take / Release**, **Close**, **Full conversation** (un `.txt`, aussi côté personne en MP).
+- Boutons de chaque conversation : **Take / Release**, **Close**, **Full conversation** (un `.txt`, réservé au staff).
 - **⚙️ Settings** (admins) : menu du rôle staff, menu de la catégorie, bouton pour activer ou couper les MP entrants. Sans réglage, le rôle staff et la catégorie des tickets sont utilisés.
-- À la fermeture : transcript dans les logs (type Tickets) et envoyé à la personne, puis le salon est supprimé.
+- À la fermeture : transcript dans les logs (type Tickets), puis le salon est supprimé.
