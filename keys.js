@@ -78,6 +78,20 @@ async function revokeChannels(guild, gc, k) {
 
 const revokeAll = async (guild, gc, k) => { await revokeRoles(guild, gc, k); await revokeChannels(guild, gc, k); };
 
+function createKeys(i, gc, st, d) {
+  for (let c = 0; c < d.n; c++) {
+    const key = genKey(gc);
+    const nk = { key, owner: d.uid, note: d.note, createdBy: i.user.id, createdAt: Date.now(), status: 'none', validatedAt: null };
+    if (d.roles.length) nk.roles = [...d.roles];
+    if (d.channels.length) nk.channels = [...d.channels];
+    gc.keys.list.push(nk);
+    st.sel = key;
+  }
+  save();
+  st.page = Math.floor((gc.keys.list.length - 1) / PAGE);
+  log(i.guild, `**Key(s) créée(s)** : ${d.n} par ${i.user}${d.uid ? ` pour <@${d.uid}>` : ''}${d.roles.length ? ` (rôles : ${d.roles.map((r) => `<@&${r}>`).join(' ')})` : ''}`, 'keys');
+}
+
 function genKey(gc) {
   let k;
   do {
@@ -227,6 +241,7 @@ async function handle(i) {
     if (id === 'ky:a:create') {
       await i.showModal(modal('ky:a:cmodal', 'Créer des keys', [
         { id: 'user', label: 'Personne (ID ou mention, vide = non attribuée)', max: 40 },
+        { id: 'role', label: 'ID du rôle donné par la key (vide = choisir après)', max: 100 },
         { id: 'note', label: 'Note (optionnel)', max: 80 },
         { id: 'count', label: 'Nombre de keys (1-10)', max: 2, value: '1' }
       ]));
@@ -237,7 +252,12 @@ async function handle(i) {
       const note = i.fields.getTextInputValue('note').trim() || null;
       const n = Math.min(10, Math.max(1, parseInt(i.fields.getTextInputValue('count'), 10) || 1));
       if (uid && !(await i.guild.members.fetch(uid).catch(() => null))) { await i.reply({ content: 'Membre introuvable sur ce serveur.', flags: EPH }); return true; }
-      st.draft = { uid, note, n, roles: [], channels: [] };
+      const roleIds = [...new Set(i.fields.getTextInputValue('role').match(/\d{17,20}/g) || [])];
+      const bad = roleIds.filter((r) => !i.guild.roles.cache.has(r));
+      if (bad.length) { await i.reply({ content: `Rôle introuvable sur ce serveur : ${bad.join(', ')}`, flags: EPH }); return true; }
+      const d = { uid, note, n, roles: roleIds.slice(0, 10), channels: [] };
+      if (d.roles.length) { createKeys(i, gc, st, d); await refresh(); return true; }
+      st.draft = d;
       await refresh();
       return true;
     }
@@ -247,17 +267,7 @@ async function handle(i) {
       if (id === 'ky:a:droles') { d.roles = [...i.values]; await refresh(); return true; }
       if (id === 'ky:a:dchans') { d.channels = [...i.values]; await refresh(); return true; }
       if (id === 'ky:a:dcancel') { st.draft = null; await refresh(); return true; }
-      for (let c = 0; c < d.n; c++) {
-        const key = genKey(gc);
-        const nk = { key, owner: d.uid, note: d.note, createdBy: i.user.id, createdAt: Date.now(), status: 'none', validatedAt: null };
-        if (d.roles.length) nk.roles = [...d.roles];
-        if (d.channels.length) nk.channels = [...d.channels];
-        gc.keys.list.push(nk);
-        st.sel = key;
-      }
-      save();
-      st.page = Math.floor((gc.keys.list.length - 1) / PAGE);
-      log(i.guild, `**Key(s) créée(s)** : ${d.n} par ${i.user}${d.uid ? ` pour <@${d.uid}>` : ''}${d.roles.length ? ` (rôles : ${d.roles.map((r) => `<@&${r}>`).join(' ')})` : ''}`, 'keys');
+      createKeys(i, gc, st, d);
       st.draft = null;
       await refresh();
       return true;

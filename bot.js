@@ -3,6 +3,7 @@ const { db } = require('./db');
 
 let client = null;
 let idx = 0;
+let restartUntil = 0; // jusqu'à cette date, le statut affiche « Restart fait »
 
 const TYPES = {
   playing: ['Joue à', ActivityType.Playing],
@@ -30,6 +31,10 @@ function apply() {
   const b = cfg();
   if (b.mode === 'off') { client.user.setPresence({ status: 'invisible', activities: [] }); return; }
   if (b.mode === 'maintenance') { client.user.setPresence({ status: 'dnd', activities: [{ name: 'Maintenance', type: ActivityType.Playing }] }); return; }
+  if (Date.now() < restartUntil) {
+    client.user.setPresence({ status: 'online', activities: [{ name: 'Statut', state: 'Restart fait', type: ActivityType.Custom }] });
+    return;
+  }
   const text = b.rotate && b.texts.length ? b.texts[idx % b.texts.length] : b.status;
   const type = TYPES[b.type][1];
   let act;
@@ -42,9 +47,15 @@ function apply() {
 function start() {
   setInterval(() => {
     const b = cfg();
-    if (b.rotate && b.texts.length > 1 && b.mode === 'on') { idx++; apply(); }
+    if (b.rotate && b.texts.length > 1 && b.mode === 'on' && Date.now() >= restartUntil) { idx++; apply(); }
   }, 30000);
 }
 
+// Après un redémarrage : « Restart fait » pendant 5 minutes, puis le statut normal revient tout seul
+function restartStatus(ms = 5 * 60 * 1000) {
+  restartUntil = Date.now() + ms;
+  setTimeout(apply, ms + 1000);
+}
+
 const setClient = (c) => { client = c; };
-module.exports = { setClient, applyPresence: apply, start, cfg, TYPES };
+module.exports = { setClient, applyPresence: apply, restartStatus, start, cfg, TYPES };

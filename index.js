@@ -32,7 +32,9 @@ bot.setClient(client);
 client.once(Events.ClientReady, async () => {
   console.log(`Connecté : ${client.user.tag} (${client.guilds.cache.size} serveur(s))`);
   await initDiscord(client);
+  bot.restartStatus();
   bot.applyPresence();
+  for (const guild of client.guilds.cache.values()) log(guild, '**Bot redémarré** : le bot est de nouveau en ligne, tous les réglages, keys et logs ont été rechargés.', 'bot');
   commands.restoreTempbans(client);
   giveaway.restore(client);
   jail.start(client);

@@ -69,7 +69,7 @@ Boutons ou menu déroulant. Chaque **type de ticket** peut avoir son **rôle sta
 ## Keys
 - `+keyP` : panel public **Valider ma key** / **Voir ma key**. La validation est **automatique** (sans staff) : une key valide et libre, ou attribuée à la personne, est validée tout de suite et donne le ou les rôles choisis (par défaut dans le panel, ou propres à chaque key dans `+keyA`). Retirer, supprimer ou réinitialiser une key retire ses rôles. Une key appartient à une seule personne.
 - `+keyA` : administration en privé (créer, attribuer, réinitialiser). Seuls les owners retirent ou suppriment une key. Pour chaque key tu choisis dans le panel :
-  - à la création (**Créer une key**), après le formulaire, tu choisis directement le **rôle spécial** (et les salons) de la ou des keys, puis tu cliques sur **Créer** ;
+  - à la création (**Créer une key**), après le formulaire, tu écris l'**ID du rôle** que donne la key dans le formulaire (plusieurs IDs possibles, séparés par un espace ou une virgule) et la key est créée tout de suite ; si tu laisses ce champ vide, un écran te laisse choisir le rôle (et les salons) dans des menus, puis tu cliques sur **Créer** ;
   - les **rôles** qu'elle donne (jusqu'à 10, vide = rôles par défaut du panel Keys) ;
   - les **salons ou catégories** auxquels elle donne accès (jusqu'à 10) : le bot ajoute une permission propre à la personne (voir, écrire, historique, se connecter, parler) et la retire quand la key est réinitialisée, retirée ou supprimée. Un accès que tu as réglé à la main n'est jamais touché.
   - Si la key est déjà validée, les changements de rôles et de salons sont appliqués tout de suite.
