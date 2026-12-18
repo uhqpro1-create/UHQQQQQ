@@ -97,7 +97,26 @@ function publicView(guild) {
 }
 
 // ---------- Panel admin (+keyA, affiché en privé) ----------
+function draftView(guild, st) {
+  const d = st.draft;
+  const rs = new RoleSelectMenuBuilder().setCustomId('ky:a:droles').setPlaceholder('Rôle(s) que donnera la key (vide = rôles par défaut)').setMinValues(0).setMaxValues(10);
+  const dr = d.roles.filter((r) => guild.roles.cache.has(r)).slice(0, 10);
+  if (dr.length) rs.setDefaultRoles(dr);
+  const cs = new ChannelSelectMenuBuilder().setCustomId('ky:a:dchans').setPlaceholder('Salons / catégories accessibles (optionnel)').setChannelTypes(CHAN_TYPES).setMinValues(0).setMaxValues(10);
+  const dc = d.channels.filter((c) => guild.channels.cache.has(c)).slice(0, 10);
+  if (dc.length) cs.setDefaultChannels(dc);
+  const body = [
+    `Tu vas créer **${d.n}** key${d.n > 1 ? 's' : ''}.`,
+    `**Personne** : ${d.uid ? `<@${d.uid}>` : '*non attribuée*'}  |  **Note** : ${d.note || '*aucune*'}`,
+    `**Rôles** : ${d.roles.length ? d.roles.map((r) => `<@&${r}>`).join(' ') : '*par défaut*'}`,
+    `**Salons** : ${d.channels.length ? d.channels.map((c) => `<#${c}>`).join(' ') : '*aucun*'}`,
+    '', 'Choisis le rôle spécial de la key, puis clique sur **Créer**.'
+  ].join('\n');
+  return msg(card({ title: 'Keys : nouvelle key', body, rows: [row(rs), row(cs), row(btn('ky:a:dconfirm', 'Créer', BS.Success), btn('ky:a:dcancel', 'Annuler', BS.Danger))] }));
+}
+
 function adminView(guild, st) {
+  if (st.draft) return draftView(guild, st);
   const gc = g(guild.id);
   const list = gc.keys.list;
   const pages = Math.max(1, Math.ceil(list.length / PAGE));
@@ -218,14 +237,28 @@ async function handle(i) {
       const note = i.fields.getTextInputValue('note').trim() || null;
       const n = Math.min(10, Math.max(1, parseInt(i.fields.getTextInputValue('count'), 10) || 1));
       if (uid && !(await i.guild.members.fetch(uid).catch(() => null))) { await i.reply({ content: 'Membre introuvable sur ce serveur.', flags: EPH }); return true; }
-      for (let c = 0; c < n; c++) {
+      st.draft = { uid, note, n, roles: [], channels: [] };
+      await refresh();
+      return true;
+    }
+    if (id === 'ky:a:droles' || id === 'ky:a:dchans' || id === 'ky:a:dcancel' || id === 'ky:a:dconfirm') {
+      if (!st.draft) { await i.reply({ content: 'Rien à créer, rouvre « Créer une key ».', flags: EPH }); return true; }
+      const d = st.draft;
+      if (id === 'ky:a:droles') { d.roles = [...i.values]; await refresh(); return true; }
+      if (id === 'ky:a:dchans') { d.channels = [...i.values]; await refresh(); return true; }
+      if (id === 'ky:a:dcancel') { st.draft = null; await refresh(); return true; }
+      for (let c = 0; c < d.n; c++) {
         const key = genKey(gc);
-        gc.keys.list.push({ key, owner: uid, note, createdBy: i.user.id, createdAt: Date.now(), status: 'none', validatedAt: null });
+        const nk = { key, owner: d.uid, note: d.note, createdBy: i.user.id, createdAt: Date.now(), status: 'none', validatedAt: null };
+        if (d.roles.length) nk.roles = [...d.roles];
+        if (d.channels.length) nk.channels = [...d.channels];
+        gc.keys.list.push(nk);
         st.sel = key;
       }
       save();
       st.page = Math.floor((gc.keys.list.length - 1) / PAGE);
-      log(i.guild, `**Key(s) créée(s)** : ${n} par ${i.user}${uid ? ` pour <@${uid}>` : ''}`, 'keys');
+      log(i.guild, `**Key(s) créée(s)** : ${d.n} par ${i.user}${d.uid ? ` pour <@${d.uid}>` : ''}${d.roles.length ? ` (rôles : ${d.roles.map((r) => `<@&${r}>`).join(' ')})` : ''}`, 'keys');
+      st.draft = null;
       await refresh();
       return true;
     }
