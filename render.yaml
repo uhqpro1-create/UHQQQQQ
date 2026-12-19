@@ -1,14 +1,36 @@
+# Blueprint Render : un seul service web (dashboard + robot) + une base Postgres gratuite.
+# Les « workers » ne sont pas gratuits sur Render, donc le robot tourne dans le même service que le dashboard.
 services:
   - type: web
-    name: bot-basique
-    runtime: node
+    name: trading-bot
+    runtime: python
     plan: free
-    buildCommand: npm install
-    startCommand: npm start
+    region: frankfurt
+    buildCommand: pip install -r requirements.txt
+    startCommand: python main.py
+    healthCheckPath: /health
     envVars:
-      - key: TOKEN
+      - key: DATABASE_URL
+        fromDatabase:
+          name: trading-db
+          property: connectionString
+      - key: DASHBOARD_PASSWORD   # à remplir dans Render (mot de passe de ton dashboard)
         sync: false
-      - key: GIST_ID
+      - key: ALPACA_KEY_ID        # optionnel : clés du compte « paper trading » Alpaca
         sync: false
-      - key: GITHUB_TOKEN
+      - key: ALPACA_SECRET_KEY
         sync: false
+      - key: BROKER
+        value: auto               # auto = Alpaca si les clés sont là, sinon simulation interne
+      - key: START_CASH
+        value: "10"               # capital fictif de la simulation interne
+      - key: MIN_ORDER
+        value: "1"                # plus petit ordre (le défaut de 10 empêcherait de trader avec 10)
+      - key: DAILY_TARGET_MIN
+        value: "0.05"             # objectif minimum du jour
+
+databases:
+  - name: trading-db
+    plan: free
+    region: frankfurt
+    ipAllowList: []               # accessible seulement depuis tes services Render
