@@ -13,6 +13,7 @@ const bot = require('./bot');
 const extras = require('./extras');
 const giveaway = require('./giveaway');
 const dog = require('./dog');
+const marry = require('./marry');
 const jail = require('./jail');
 const { log } = require('./logs');
 
@@ -64,6 +65,7 @@ client.on(Events.MessageCreate, async (m) => {
 client.on(Events.GuildMemberAdd, async (member) => {
   jail.onJoin(client, member).catch(() => {});
   dog.enforce(member).catch(() => {});
+  marry.onJoin(member).catch(() => {});
   raidJoin(member).catch(() => {});
   const gc = g(member.guild.id);
   // Fast ping : mention puis suppression quasi instantanée

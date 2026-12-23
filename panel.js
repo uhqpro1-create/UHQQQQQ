@@ -14,7 +14,7 @@ const dmbtn = require('./dmbtn');
 const { log } = require('./logs');
 
 const { parse, format, MAX_MUTE } = require('./dur');
-const PAGE_NAMES = ['Accueil', 'Protections', 'Owners', 'Permissions', 'Messages et bienvenue', 'Tickets', 'Rank', 'Outils', 'Dog', 'Jail', 'Logs', 'Modération', 'Statut du bot', 'Vocaux perso', 'Types de tickets', 'Panel de rôles', 'Message privé (DM)'];
+const PAGE_NAMES = ['Accueil', 'Protections', 'Owners', 'Permissions', 'Messages et bienvenue', 'Tickets', 'Rank', 'Outils', 'Dog', 'Jail', 'Logs', 'Modération', 'Statut du bot', 'Vocaux perso', 'Types de tickets', 'Panel de rôles', 'Message privé (DM)', 'Mariage'];
 const N = PAGE_NAMES.length;
 const typeSel = new Map(); // id du serveur -> type de ticket choisi
 const curType = (guild, gc) => { const o = gc.ticket.options.slice(0, 25); const s = typeSel.get(guild.id); return o.includes(s) ? s : o[0]; };
@@ -340,7 +340,18 @@ const PAGES = [
         chanSel(guild, 'dc:send', 'Envoyer le panel dans...', null, [ChannelType.GuildText])
       ]
     };
-  }
+  },
+  // 17 Mariage
+  (guild, gc) => ({
+    title: 'Mariage',
+    body: [
+      `**Rôle donné aux mariés** : ${gc.marryRole ? R(gc.marryRole) : '*aucun*'}`,
+      `**Couples** : ${Object.keys(db.marriages?.[guild.id] || {}).length / 2}`,
+      '',
+      `Commandes pour tout le monde : \`${gc.prefix}marry @membre\`, \`${gc.prefix}divorce\`, \`${gc.prefix}couple\`. Les rôles avec des permissions de modération sont refusés.`
+    ].join('\n'),
+    rows: [roleSel(guild, 'mg:role', 'Rôle des mariés (vide = aucun)', gc.marryRole ? [gc.marryRole] : [], 1)]
+  })
 ];
 
 function view(guild, p, uid) {
@@ -353,7 +364,7 @@ function view(guild, p, uid) {
 
 async function handle(i) {
   const id = i.customId;
-  if (!/^(nav|pr|ow|pm|ms|tkc|rk|sb|vp|ou|dg|jl|lg|mo|tt|rc|dc):/.test(id)) return false;
+  if (!/^(nav|pr|ow|pm|ms|tkc|rk|sb|vp|ou|dg|mg|jl|lg|mo|tt|rc|dc):/.test(id)) return false;
   if (!i.guild) return true;
   if (!isOwner(i.guild, i.user.id)) { await i.reply({ content: 'Réservé aux owners.', flags: EPH }); return true; }
 
@@ -445,6 +456,13 @@ async function handle(i) {
   if (id === 'ou:fast') { gc.fastping = [...i.values]; save(); await refresh(); return true; }
   if (id === 'ou:verify') { gc.verifyRoles = [...i.values]; gc.verifyRole = null; save(); await refresh(); return true; }
   if (id === 'ou:unverify') { gc.verifyRemove = [...i.values]; save(); await refresh(); return true; }
+
+  // Mariage
+  if (id === 'mg:role') {
+    const r = i.values[0] ? i.guild.roles.cache.get(i.values[0]) : null;
+    if (r && !rolepanel.isSafe(r)) { await i.reply({ content: 'Ce rôle est refusé (permissions de modération ou rôle non attribuable).', flags: EPH }); return true; }
+    gc.marryRole = r ? r.id : null; save(); await refresh(); return true;
+  }
 
   // Dog
   if (id === 'dg:roles') { gc.dogRoles = [...i.values]; save(); await refresh(); return true; }

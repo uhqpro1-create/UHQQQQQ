@@ -9,6 +9,7 @@ const { log } = require('./logs');
 const rolepanel = require('./rolepanel');
 const dmbtn = require('./dmbtn');
 const kiss = require('./kiss');
+const marry = require('./marry');
 
 const verifyRolesOf = (gc) => (gc.verifyRoles && gc.verifyRoles.length ? gc.verifyRoles : (gc.verifyRole ? [gc.verifyRole] : []));
 const denied = (m) => m.reply(info('You cannot use this command.')).then((s) => del(s, 5000)).catch(() => {});
@@ -27,6 +28,7 @@ function noteDelete(m) {
 async function run(m, cmd, args) {
   const gc = g(m.guild.id);
 
+  if (['marry', 'divorce', 'divorcé', 'divorcer', 'couple'].includes(cmd)) return marry.run(m, cmd.startsWith('divorc') ? 'divorce' : cmd);
   if (cmd === 'kiss') return kiss.run(m, args);
   if (cmd === 'rolepanel') {
     if (!can(m.member, 'rolepanel')) return denied(m);
@@ -173,6 +175,7 @@ async function run(m, cmd, args) {
 
 async function handle(i) {
   if (await kiss.handle(i)) return true;
+  if (await marry.handle(i)) return true;
   if (await rolepanel.handle(i)) return true;
   if (await dmbtn.handle(i)) return true;
   if (await giveaway.handle(i)) return true;

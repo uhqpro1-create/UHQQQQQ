@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const FILE = path.join(__dirname, 'data', 'db.json');
 
-const db = { guilds: {}, bot: { status: '+help', stream: false, url: 'https://twitch.tv/discord' }, tempbans: [], giveaways: [], dogs: {}, jailed: {}, warns: {}, vc: {}, tlang: {} };
+const db = { guilds: {}, bot: { status: '+help', stream: false, url: 'https://twitch.tv/discord' }, tempbans: [], giveaways: [], dogs: {}, marriages: {}, jailed: {}, warns: {}, vc: {}, tlang: {} };
 try { Object.assign(db, JSON.parse(fs.readFileSync(FILE, 'utf8'))); } catch {}
 
 // Sauvegarde externe optionnelle (Render gratuit efface le disque à chaque redémarrage)
@@ -26,48 +26,47 @@ async function pushGist() {
   } catch (e) { console.error('Sauvegarde Gist échouée :', e.message); }
 }
 
-// Sauvegarde dans un salon Discord privé « bot-basique-data » : un seul message avec db.json en pièce jointe
-const DATA_CHANNEL = 'bot-basique-data';
+// Sauvegarde dans le salon Discord réglé dans config.json : un seul message avec db.json en pièce jointe
+const config = require('./config.json');
+const OLD_CHANNEL = 'bot-basique-data'; // ancien salon, lu une fois pour ne rien perdre
 let dClient = null, dChannel = null, dMsgId = null, dtimer = null, dBusy = false, dAgain = false;
 
 async function findDataChannel(client) {
-  for (const gd of client.guilds.cache.values()) {
-    const c = gd.channels.cache.find((x) => x.type === 0 && x.name === DATA_CHANNEL);
-    if (c) return c;
-  }
-  const gd = client.guilds.cache.first();
-  if (!gd) return null;
-  return gd.channels.create({
-    name: DATA_CHANNEL, type: 0, topic: 'Sauvegarde automatique du bot (ne pas supprimer)',
-    permissionOverwrites: [
-      { id: gd.id, deny: ['ViewChannel'] },
-      { id: client.user.id, allow: ['ViewChannel', 'SendMessages', 'ReadMessageHistory', 'AttachFiles'] }
-    ]
-  }).catch((e) => { console.error('Création du salon de données impossible :', e.message); return null; });
+  const c = await client.channels.fetch(config.dataChannel).catch(() => null);
+  if (c && c.guildId === config.dataGuild && c.isTextBased()) return c;
+  console.error(`Salon de données ${config.dataChannel} introuvable : vérifie que le bot est sur le serveur ${config.dataGuild} et qu'il voit le salon.`);
+  return null;
+}
+
+async function lastSave(channel, client) {
+  const msgs = await channel.messages.fetch({ limit: 50 });
+  return msgs.filter((x) => x.author.id === client.user.id && x.attachments.some((a) => a.name === 'db.json')).first() || null;
 }
 
 async function initDiscord(client) {
   dClient = client;
   try {
-    dChannel = await findDataChannel(client);
-    if (!dChannel) return;
-    const msgs = await dChannel.messages.fetch({ limit: 50 });
-    const m = msgs.filter((x) => x.author.id === client.user.id && x.attachments.some((a) => a.name === 'db.json')).first();
+    const channel = await findDataChannel(client);
+    if (!channel) return;
+    let m = await lastSave(channel, client);
+    if (m) dMsgId = m.id;
+    else {
+      const old = client.guilds.cache.map((gd) => gd.channels.cache.find((x) => x.type === 0 && x.name === OLD_CHANNEL)).find(Boolean);
+      if (old) m = await lastSave(old, client);
+    }
     if (m) {
-      dMsgId = m.id;
-      const att = m.attachments.find((a) => a.name === 'db.json');
-      const r = await fetch(att.url);
+      const r = await fetch(m.attachments.find((a) => a.name === 'db.json').url);
+      if (!r.ok) throw new Error(`téléchargement de la sauvegarde : ${r.status}`);
       const snap = JSON.parse(await r.text());
       if ((snap.savedAt || 0) > (db.savedAt || 0)) {
         for (const k of Object.keys(db)) delete db[k];
         Object.assign(db, snap);
-        console.log('Données chargées depuis le salon ' + DATA_CHANNEL + '.');
+        console.log('Données chargées depuis le salon de sauvegarde.');
         try { fs.mkdirSync(path.dirname(FILE), { recursive: true }); fs.writeFileSync(FILE, JSON.stringify(db, null, 2)); } catch {}
-      } else console.log('Données locales plus récentes que le salon ' + DATA_CHANNEL + ', conservées.');
-    } else {
-      db.savedAt = Date.now();
-      await pushDiscord();
+      }
     }
+    dChannel = channel; // activé seulement après la lecture, pour ne jamais écraser la sauvegarde
+    if (!dMsgId) { db.savedAt = db.savedAt || Date.now(); await pushDiscord(); }
   } catch (e) { console.error('Salon de données indisponible :', e.message); }
 }
 
@@ -116,7 +115,7 @@ const defaults = () => ({
   verify: { title: '', message: 'Click the button to access the server.', image: null, label: 'Verify' },
   prefix: '+',
   mod: { muteTimes: ['10m', '30m', '1h', '1d'], banTimes: ['10m', '1h', '1d', '7d'], warnLimit: 3, warnMute: '1h', spamCount: 6, spamSeconds: 5, spamMute: '5m', mentionLimit: 5, raidCount: 6, raidSeconds: 10, raidMute: '10m' },
-  dogRoles: [],
+  dogRoles: [], marryRole: null,
   jail: { on: false, guilds: [], role: null, auto: true },
   vocal: { channel: null, category: null, name: "{user}'s voice", stay: null },
   rolepanel: { mode: 'buttons', exclusive: false, roles: [], title: 'Choose your roles', message: 'Click to get or remove a role.', image: null },
