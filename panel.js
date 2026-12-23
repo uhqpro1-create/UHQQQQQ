@@ -346,9 +346,9 @@ const PAGES = [
     title: 'Mariage',
     body: [
       `**Rôle donné aux mariés** : ${gc.marryRole ? R(gc.marryRole) : '*aucun*'}`,
-      `**Couples** : ${Object.keys(db.marriages?.[guild.id] || {}).length / 2}`,
+      `**Couples (mariés ou non)** : ${Object.keys(db.marriages?.[guild.id] || {}).length / 2}`,
       '',
-      `Commandes pour tout le monde : \`${gc.prefix}marry @membre\`, \`${gc.prefix}divorce\`, \`${gc.prefix}couple\`. Les rôles avec des permissions de modération sont refusés.`
+      `Commandes pour tout le monde : \`${gc.prefix}couple @membre\`, \`${gc.prefix}rupture\`, \`${gc.prefix}marry @membre\`, \`${gc.prefix}divorce\`. Les rôles avec des permissions de modération sont refusés.`
     ].join('\n'),
     rows: [roleSel(guild, 'mg:role', 'Rôle des mariés (vide = aucun)', gc.marryRole ? [gc.marryRole] : [], 1)]
   })
