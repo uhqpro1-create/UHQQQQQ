@@ -2,7 +2,6 @@ const {
   ButtonStyle: BS, ChannelType, RoleSelectMenuBuilder, UserSelectMenuBuilder, ChannelSelectMenuBuilder,
   StringSelectMenuBuilder
 } = require('discord.js');
-const config = require('./config.json');
 const { db, g, save } = require('./db');
 const { card, msg, row, btn, modal, EPH } = require('./ui');
 const { CMDS, isOwner, isGlobalOwner } = require('./perms');
@@ -11,12 +10,11 @@ const voice = require('./voice');
 const bot = require('./bot');
 const jail = require('./jail');
 const rolepanel = require('./rolepanel');
-const avis = require('./avis');
 const dmbtn = require('./dmbtn');
 const { log } = require('./logs');
 
-const PREFIX = config.prefix || '+';
-const PAGE_NAMES = ['Accueil', 'Protections', 'Owners', 'Permissions', 'Messages et bienvenue', 'Tickets', 'Rank', 'Outils', 'Niveaux', 'Jail', 'Logs', 'Keys', 'Statut du bot', 'Vocaux perso', 'Types de tickets', 'Panel de rôles', 'Avis', 'Message privé (DM)'];
+const { parse, format, MAX_MUTE } = require('./dur');
+const PAGE_NAMES = ['Accueil', 'Protections', 'Owners', 'Permissions', 'Messages et bienvenue', 'Tickets', 'Rank', 'Outils', 'Dog', 'Jail', 'Logs', 'Modération', 'Statut du bot', 'Vocaux perso', 'Types de tickets', 'Panel de rôles', 'Message privé (DM)'];
 const N = PAGE_NAMES.length;
 const typeSel = new Map(); // id du serveur -> type de ticket choisi
 const curType = (guild, gc) => { const o = gc.ticket.options.slice(0, 25); const s = typeSel.get(guild.id); return o.includes(s) ? s : o[0]; };
@@ -70,7 +68,7 @@ const PAGES = [
       `**Sauvegarde des réglages** : ${process.env.GIST_ID && process.env.GITHUB_TOKEN ? 'Gist actif' : '**aucune** (sur Render gratuit, les réglages sont perdus à chaque redémarrage)'}`,
       `**Logs** : ${gc.logs ? `<#${gc.logs}>` : '*non réglés*'}`,
       '',
-      `Préfixe : \`${PREFIX}\`  |  \`${PREFIX}help\` pour la liste des commandes`
+      `Préfixe : \`${gc.prefix}\`  |  \`${gc.prefix}help\` pour la liste des commandes`
     ].join('\n'),
     rows: []
   }),
@@ -98,14 +96,14 @@ const PAGES = [
   // 3 Permissions
   (guild, gc) => {
     const sel = permSel.get(guild.id) || 'ban';
-    const lines = Object.keys(CMDS).map((c) => `\`${PREFIX}${c}\` : ${(gc.perms[c] || []).length ? list(gc.perms[c], R) : '*permission Discord par défaut*'}`);
+    const lines = Object.keys(CMDS).map((c) => `\`${gc.prefix}${c}\` : ${(gc.perms[c] || []).length ? list(gc.perms[c], R) : '*permission Discord par défaut*'}`);
     return {
       title: 'Permissions des commandes',
       body: `Choisis une commande puis les rôles autorisés. Sans rôle réglé, la permission Discord par défaut s'applique.\n\n${lines.join('\n')}`,
       rows: [
         row(new StringSelectMenuBuilder().setCustomId('pm:cmd').setPlaceholder('Commande')
-          .addOptions(Object.keys(CMDS).map((c) => ({ label: `${PREFIX}${c}`, value: c, default: c === sel })))),
-        roleSel(guild, 'pm:roles', `Rôles autorisés pour ${PREFIX}${sel}`, gc.perms[sel] || [])
+          .addOptions(Object.keys(CMDS).map((c) => ({ label: `${gc.prefix}${c}`, value: c, default: c === sel })))),
+        roleSel(guild, 'pm:roles', `Rôles autorisés pour ${gc.prefix}${sel}`, gc.perms[sel] || [])
       ]
     };
   },
@@ -114,14 +112,14 @@ const PAGES = [
     title: 'Messages, bienvenue et autorôle',
     body: [
       `**Style** (bienvenue, dmall) : ${STYLE_LABEL[gc.style]}`,
-      `**Style de ${PREFIX}msg** : ${STYLE_LABEL[gc.msgStyle || 'embed']}`,
+      `**Style de ${gc.prefix}msg** : ${STYLE_LABEL[gc.msgStyle || 'embed']}`,
       `**Bienvenue** : ${gc.welcome.on ? 'ON' : 'OFF'} dans ${gc.welcome.channel ? `<#${gc.welcome.channel}>` : '*aucun salon*'}`,
       `Message : ${gc.welcome.message}`,
-      `*Variables : {user} {server} {count}. Pour un emoji du serveur, colle sa forme brute (voir \`${PREFIX}emojis\`).*`,
+      `*Variables : {user} {server} {count}. Pour un emoji du serveur, colle sa forme brute (voir \`${gc.prefix}emojis\`).*`,
       `**Autorôle** : ${list(gc.autorole, R)}`
     ].join('\n'),
     rows: [
-      row(btn('ms:style', `Style : ${STYLE_LABEL[gc.style]}`), btn('ms:msgstyle', `${PREFIX}msg : ${STYLE_LABEL[gc.msgStyle || 'embed']}`), tog('ms:wtoggle', 'Bienvenue', gc.welcome.on), btn('ms:wedit', 'Modifier le message')),
+      row(btn('ms:style', `Style : ${STYLE_LABEL[gc.style]}`), btn('ms:msgstyle', `${gc.prefix}msg : ${STYLE_LABEL[gc.msgStyle || 'embed']}`), tog('ms:wtoggle', 'Bienvenue', gc.welcome.on), btn('ms:wedit', 'Modifier le message')),
       chanSel(guild, 'ms:wchan', 'Salon de bienvenue', gc.welcome.channel, [ChannelType.GuildText]),
       roleSel(guild, 'ms:autorole', 'Autorôle (donné à l\'arrivée)', gc.autorole, 5)
     ]
@@ -155,8 +153,8 @@ const PAGES = [
   // 6 Rank
   (guild, gc) => ({
     title: 'Rank',
-    body: `**Rôles attribuables avec \`${PREFIX}rank\`** : ${list(gc.rankRoles, R)}\nLes owners peuvent donner n'importe quel rôle sous le bot.`,
-    rows: [roleSel(guild, 'rk:roles', `Rôles attribuables avec ${PREFIX}rank`, gc.rankRoles)]
+    body: `**Rôles attribuables avec \`${gc.prefix}rank\`** : ${list(gc.rankRoles, R)}\nLes owners peuvent donner n'importe quel rôle sous le bot.`,
+    rows: [roleSel(guild, 'rk:roles', `Rôles attribuables avec ${gc.prefix}rank`, gc.rankRoles)]
   }),
   // 7 Outils
   (guild, gc) => ({
@@ -165,7 +163,7 @@ const PAGES = [
       `**Fast ping** : à chaque arrivée, le membre est mentionné dans ces salons puis le message est supprimé tout de suite.`,
       `Salons : ${list(gc.fastping, (c) => `<#${c}>`)}`,
       '',
-      `**Vérification** (\`${PREFIX}verif\` envoie le message) : rôles donnés au clic : ${list(gc.verifyRoles.length ? gc.verifyRoles : (gc.verifyRole ? [gc.verifyRole] : []), R)}  |  rôles retirés : ${list(gc.verifyRemove, R)}`,
+      `**Vérification** (\`${gc.prefix}verif\` envoie le message) : rôles donnés au clic : ${list(gc.verifyRoles.length ? gc.verifyRoles : (gc.verifyRole ? [gc.verifyRole] : []), R)}  |  rôles retirés : ${list(gc.verifyRemove, R)}`,
       `Titre : ${gc.verify.title || '*aucun*'}\nMessage : ${gc.verify.message}\nImage : ${gc.verify.image || '*aucune*'}  |  Bouton : ${gc.verify.label}`
     ].join('\n'),
     rows: [
@@ -175,25 +173,18 @@ const PAGES = [
       row(btn('ou:vmsg', 'Modifier le message de vérification'))
     ]
   }),
-  // 8 Niveaux
-  (guild, gc) => {
-    const x = gc.xp;
-    const rew = Object.entries(x.rewards).sort((a, b) => a[0] - b[0]).map(([l, r]) => `Niveau ${l} : ${R(r)}`).join('\n') || '*aucune*';
-    return {
-      title: 'Niveaux (XP)',
-      body: [
-        `**Système** : ${x.on ? 'ON' : 'OFF'}  |  **XP par message** : ~${x.rate}  |  **Délai** : ${x.cooldown} s`,
-        `**Annonce** : ${x.channel ? `<#${x.channel}>` : '*salon du message*'}`,
-        `Message : ${x.message}  *(variables {user} {level})*`,
-        `**Récompenses de rôle** :\n${rew}`,
-        `Commandes : \`${PREFIX}level\`, \`${PREFIX}top\``
-      ].join('\n'),
-      rows: [
-        row(tog('xp:on', 'Niveaux', x.on), btn('xp:cfg', 'XP et délai'), btn('xp:msg', 'Message de niveau'), btn('xp:rew', 'Récompenses')),
-        chanSel(guild, 'xp:chan', 'Salon des annonces de niveau', x.channel, [ChannelType.GuildText])
-      ]
-    };
-  },
+  // 8 Dog
+  (guild, gc) => ({
+    title: 'Dog',
+    body: [
+      `**Rôles autorisés à utiliser \`${gc.prefix}dog\`** : ${list(gc.dogRoles, R)} (les owners le peuvent toujours)`,
+      `**Dogs en ce moment** : ${Object.keys(db.dogs?.[guild.id] || {}).length}`,
+      '',
+      `\`${gc.prefix}dog @membre\` met le pseudo « Pseudo (🐶 Maître) » et le verrouille. Une personne ne peut avoir qu'un seul maître.`,
+      `\`${gc.prefix}undog @membre\` : seulement le maître ou un owner. L'ancien pseudo est remis.`
+    ].join('\n'),
+    rows: [roleSel(guild, 'dg:roles', 'Rôles autorisés à dog', gc.dogRoles, 10)]
+  }),
   // 9 Jail
   (guild, gc) => {
     const J = gc.jail;
@@ -218,7 +209,7 @@ const PAGES = [
   },
   // 10 Logs
   (guild, gc) => {
-    const names = { mod: 'Modération', members: 'Arrivées et départs', messages: 'Messages', tickets: 'Tickets', protect: 'Protections', jail: 'Jail', keys: 'Keys' };
+    const names = { mod: 'Modération', members: 'Arrivées et départs', messages: 'Messages', tickets: 'Tickets', protect: 'Protections', jail: 'Jail' };
     const on = (k) => gc.logTypes[k] !== false;
     return {
       title: 'Logs',
@@ -230,29 +221,29 @@ const PAGES = [
       ].join('\n'),
       rows: [
         row(...['mod', 'members', 'messages', 'tickets', 'protect'].map((k) => tog(`lg:t:${k}`, names[k], on(k)))),
-        row(tog('lg:t:jail', names.jail, on('jail')), tog('lg:t:keys', names.keys, on('keys')), btn('lg:test', 'Envoyer un test')),
+        row(tog('lg:t:jail', names.jail, on('jail')), btn('lg:test', 'Envoyer un test')),
         chanSel(guild, 'lg:chan', 'Salon de logs', gc.logs, [ChannelType.GuildText])
       ]
     };
   },
-  // 11 Keys
+  // 11 Modération
   (guild, gc) => {
-    const k = gc.keys, L = k.list, p = k.panel;
+    const m = gc.mod;
     return {
-      title: 'Keys',
+      title: 'Modération',
       body: [
-        `**Keys** : ${L.length}  |  **Attribuées** : ${L.filter((x) => x.owner).length}  |  **Validées** : ${L.filter((x) => x.status === 'validated').length}`,
-        `**Admins des keys** : ${list(k.adminRoles, R)} (les owners le sont toujours)`,
-        `**Rôles donnés à la validation (par défaut)** : ${list(k.rewardRoles.length ? k.rewardRoles : (k.rewardRole ? [k.rewardRole] : []), R)}`,
-        `**Panel** : ${p.title} | ${p.image ? 'avec image' : 'sans image'}`,
-        '',
-        `\`${PREFIX}keyP\` envoie le panel public (Valider ma key / Voir ma key), \`${PREFIX}keyA\` ouvre l'administration des keys en privé.`,
-        'La validation est automatique : la personne entre sa key et elle est validée tout de suite, sans le staff. Une key appartient à une seule personne (une key libre est attribuée à la première personne qui la valide). Chaque key peut avoir ses propres rôles (dans +keyA), sinon ce sont les rôles par défaut. Si une key est retirée, supprimée ou réinitialisée, ses rôles sont retirés. Seuls les owners peuvent retirer une attribution ou supprimer une key.'
+        `**Préfixe** : \`${gc.prefix}\``,
+        `**Boutons de mute** : ${m.muteTimes.join(', ')}`,
+        `**Boutons de ban** : ${m.banTimes.join(', ')}  *(+ Permanent et durée libre)*`,
+        `**Warns** : ${m.warnLimit ? `mute ${m.warnMute} à partir de ${m.warnLimit}` : 'pas de mute automatique'}`,
+        `**Anti-spam** : ${m.spamCount} messages en ${m.spamSeconds} s → mute ${m.spamMute}`,
+        `**Anti-mentions** : à partir de ${m.mentionLimit}`,
+        `**Anti-raid** : ${m.raidCount} arrivées en ${m.raidSeconds} s → mute ${m.raidMute}`,
+        `**Salon piège (ban auto)** : ${gc.trap?.channel ? `<#${gc.trap.channel}>` : '*aucun*'}`
       ].join('\n'),
       rows: [
-        row(btn('kc:msg', 'Modifier le message du panel +keyP')),
-        roleSel(guild, 'kc:admins', 'Admins des keys', k.adminRoles, 5),
-        roleSel(guild, 'kc:reward', 'Rôles donnés à la validation', k.rewardRoles.length ? k.rewardRoles : (k.rewardRole ? [k.rewardRole] : []), 5)
+        row(btn('mo:times', 'Durées ban / mute'), btn('mo:warn', 'Warns'), btn('mo:spam', 'Anti-spam / mentions'), btn('mo:raid', 'Anti-raid'), btn('mo:prefix', 'Préfixe')),
+        chanSel(guild, 'mo:trap', 'Salon piège (vide = désactivé)', gc.trap?.channel, [ChannelType.GuildText])
       ]
     };
   },
@@ -270,7 +261,7 @@ const PAGES = [
         `**Texte** : ${b.status}`,
         `**Lien du stream** : ${b.url}  *(Twitch ou YouTube, utilisé avec le type Stream)*`,
         `**Rotation** : ${b.rotate ? 'ON' : 'OFF'} : ${b.texts.length ? b.texts.join(' | ') : '*aucun texte*'}  *(change toutes les 30 s)*`,
-        `Commandes rapides : \`${PREFIX}statut <texte>\` et \`${PREFIX}stream <texte> [lien]\``
+        `Commandes rapides : \`${gc.prefix}statut <texte>\` et \`${gc.prefix}stream <texte> [lien]\``
       ].join('\n'),
       rows: [
         row(btn('sb:mode:on', 'ON', sty('on', BS.Success)), btn('sb:mode:maintenance', 'Maintenance', sty('maintenance', BS.Primary)), btn('sb:mode:off', 'OFF', sty('off', BS.Danger))),
@@ -323,7 +314,7 @@ const PAGES = [
         `**Rôles** : ${list(rp.roles, R)}`,
         `**Titre** : ${rp.title}\n**Message** : ${rp.message}\n**Image** : ${rp.image || '*aucune*'}`,
         '',
-        `Les rôles avec des permissions de modération ou d'administration sont refusés. \`${PREFIX}rolepanel\` envoie aussi le panel dans le salon.`
+        `Les rôles avec des permissions de modération ou d'administration sont refusés. \`${gc.prefix}rolepanel\` envoie aussi le panel dans le salon.`
       ].join('\n'),
       rows: [
         row(btn('rc:mode', `Mode : ${rp.mode === 'menu' ? 'Menu' : 'Boutons'}`), tog('rc:excl', 'Un seul rôle', rp.exclusive), btn('rc:edit', 'Modifier le message')),
@@ -332,26 +323,7 @@ const PAGES = [
       ]
     };
   },
-  // 16 Avis
-  (guild, gc) => {
-    const a = gc.avis;
-    return {
-      title: 'Avis',
-      body: [
-        `**Salon des avis (publiés en direct)** : ${a.channel ? `<#${a.channel}>` : '*non réglé*'}`,
-        `**Titre** : ${a.title}\n**Message** : ${a.message}\n**Image** : ${a.image || '*aucune*'}`,
-        `**Avis reçus** : ${a.count}${a.count ? `  |  **Moyenne** : ${(a.sum / a.count).toFixed(1)}/5` : ''}`,
-        '',
-        `Les membres cliquent sur le bouton du panel, choisissent une note (1 à 5) puis écrivent leur avis : il est publié tout de suite dans le salon. \`${PREFIX}avis\` envoie aussi le panel dans le salon.`
-      ].join('\n'),
-      rows: [
-        row(btn('ac:edit', 'Modifier le message du panel')),
-        chanSel(guild, 'ac:chan', 'Salon où les avis sont publiés', a.channel, [ChannelType.GuildText]),
-        chanSel(guild, 'ac:send', 'Envoyer le panel d\'avis dans...', null, [ChannelType.GuildText])
-      ]
-    };
-  },
-  // 17 Message privé (DM)
+  // 16 Message privé (DM)
   (guild, gc) => {
     const d = gc.dmbtn;
     return {
@@ -361,7 +333,7 @@ const PAGES = [
         '',
         `**MP envoyé** — Titre : ${d.embedTitle || '*aucun*'}\n**Message** : ${d.embedMessage}\n**Image** : ${d.embedImage || '*aucune*'}`,
         '',
-        `Les membres cliquent sur le bouton du panel : le bot leur envoie le message ci-dessus en MP (embed). Variables disponibles : {user}, {server}. \`${PREFIX}dmbtn\` envoie aussi le panel dans le salon.`
+        `Les membres cliquent sur le bouton du panel : le bot leur envoie le message ci-dessus en MP (embed). Variables disponibles : {user}, {server}. \`${gc.prefix}dmbtn\` envoie aussi le panel dans le salon.`
       ].join('\n'),
       rows: [
         row(btn('dc:edit', 'Modifier le panel'), btn('dc:embed', 'Modifier le message MP')),
@@ -381,7 +353,7 @@ function view(guild, p, uid) {
 
 async function handle(i) {
   const id = i.customId;
-  if (!/^(nav|pr|ow|pm|ms|tkc|rk|sb|vp|ou|xp|jl|lg|kc|tt|rc|ac|dc):/.test(id)) return false;
+  if (!/^(nav|pr|ow|pm|ms|tkc|rk|sb|vp|ou|dg|jl|lg|mo|tt|rc|dc):/.test(id)) return false;
   if (!i.guild) return true;
   if (!isOwner(i.guild, i.user.id)) { await i.reply({ content: 'Réservé aux owners.', flags: EPH }); return true; }
 
@@ -474,43 +446,8 @@ async function handle(i) {
   if (id === 'ou:verify') { gc.verifyRoles = [...i.values]; gc.verifyRole = null; save(); await refresh(); return true; }
   if (id === 'ou:unverify') { gc.verifyRemove = [...i.values]; save(); await refresh(); return true; }
 
-  // Niveaux
-  if (id === 'xp:on') { gc.xp.on = !gc.xp.on; save(); await refresh(); return true; }
-  if (id === 'xp:chan') { gc.xp.channel = first(); save(); await refresh(); return true; }
-  if (id === 'xp:cfg') {
-    await i.showModal(modal('xp:cfgmodal', 'Réglages XP', [
-      { id: 'rate', label: 'XP moyen par message (1-100)', required: true, max: 3, value: gc.xp.rate },
-      { id: 'cd', label: 'Délai entre deux gains (secondes, 0-600)', required: true, max: 3, value: gc.xp.cooldown }
-    ]));
-    return true;
-  }
-  if (id === 'xp:cfgmodal') {
-    const r = parseInt(i.fields.getTextInputValue('rate'), 10), c = parseInt(i.fields.getTextInputValue('cd'), 10);
-    if (r >= 1 && r <= 100) gc.xp.rate = r;
-    if (c >= 0 && c <= 600) gc.xp.cooldown = c;
-    save(); await refresh(); return true;
-  }
-  if (id === 'xp:msg') {
-    await i.showModal(modal('xp:msgmodal', 'Message de niveau', [{ id: 'msg', label: 'Message ({user} {level})', long: true, required: true, max: 500, value: gc.xp.message }]));
-    return true;
-  }
-  if (id === 'xp:msgmodal') { gc.xp.message = i.fields.getTextInputValue('msg'); save(); await refresh(); return true; }
-  if (id === 'xp:rew') {
-    await i.showModal(modal('xp:rewmodal', 'Récompense de rôle', [
-      { id: 'lvl', label: 'Niveau (1-200)', required: true, max: 3 },
-      { id: 'role', label: 'ID du rôle (vide = supprimer la récompense)', max: 25 }
-    ]));
-    return true;
-  }
-  if (id === 'xp:rewmodal') {
-    const lvl = parseInt(i.fields.getTextInputValue('lvl'), 10);
-    const rid = (i.fields.getTextInputValue('role').match(/\d{17,20}/) || [])[0];
-    if (lvl >= 1 && lvl <= 200) {
-      if (!rid) delete gc.xp.rewards[lvl];
-      else if (i.guild.roles.cache.has(rid)) gc.xp.rewards[lvl] = rid;
-    }
-    save(); await refresh(); return true;
-  }
+  // Dog
+  if (id === 'dg:roles') { gc.dogRoles = [...i.values]; save(); await refresh(); return true; }
 
   // Jail
   if (id === 'jl:on') { gc.jail.on = !gc.jail.on; save(); await refresh(); return true; }
@@ -546,22 +483,24 @@ async function handle(i) {
     return true;
   }
 
-  // Keys
-  if (id === 'kc:admins') { gc.keys.adminRoles = [...i.values]; save(); await refresh(); return true; }
-  if (id === 'kc:reward') { gc.keys.rewardRoles = [...i.values]; gc.keys.rewardRole = null; save(); await refresh(); return true; }
-  if (id === 'kc:cat') { gc.keys.category = first(); save(); await refresh(); return true; }
-  if (id === 'kc:msg') {
-    const p = gc.keys.panel;
-    await i.showModal(modal('kc:msgmodal', 'Panel des keys', [
-      { id: 'title', label: 'Titre', required: true, max: 200, value: p.title },
-      { id: 'message', label: 'Message', long: true, required: true, max: 1500, value: p.message },
-      { id: 'image', label: 'Image ou gif (lien, vide = aucune)', max: 500, value: p.image }
-    ]));
-    return true;
-  }
-  if (id === 'kc:msgmodal') {
-    const f = i.fields;
-    gc.keys.panel = { title: f.getTextInputValue('title'), message: f.getTextInputValue('message'), image: f.getTextInputValue('image').trim() || null };
+  // Modération
+  if (id.startsWith('mo:')) {
+    const m = gc.mod, v = (k) => i.fields.getTextInputValue(k).trim();
+    const num = (k, min, max, old) => { const n = Number(v(k)); return Number.isInteger(n) && n >= min && n <= max ? n : old; };
+    const dur = (k, old) => { const ms = parse(v(k)); return ms && ms <= MAX_MUTE ? format(ms) : old; };
+    const times = (k, old, max) => { const l = v(k).split(/[ ,;]+/).map(parse).filter((x) => x && x <= max).map(format).slice(0, 5); return l.length ? l : old; };
+    const ask = async (mid, title, fields) => { await i.showModal(modal(mid, title, fields.map(([fid, label, value]) => ({ id: fid, label, value: String(value), required: true, max: 100 })))); return true; };
+    if (id === 'mo:times') return ask('mo:timesm', 'Durées des boutons', [['mute', 'Mute (5 max, ex : 10m, 1h, 1d)', m.muteTimes.join(', ')], ['ban', 'Ban (5 max, ex : 1h, 1d, 7d)', m.banTimes.join(', ')]]);
+    if (id === 'mo:warn') return ask('mo:warnm', 'Warns', [['n', 'Warns avant mute (0 = jamais)', m.warnLimit], ['d', 'Durée du mute (ex : 1h)', m.warnMute]]);
+    if (id === 'mo:spam') return ask('mo:spamm', 'Anti-spam et mentions', [['c', 'Nombre de messages (2-50)', m.spamCount], ['s', 'En combien de secondes (1-60)', m.spamSeconds], ['d', 'Durée du mute (ex : 5m)', m.spamMute], ['n', 'Limite de mentions (2-50)', m.mentionLimit]]);
+    if (id === 'mo:raid') return ask('mo:raidm', 'Anti-raid', [['c', 'Nombre d\'arrivées (2-100)', m.raidCount], ['s', 'En combien de secondes (1-300)', m.raidSeconds], ['d', 'Durée du mute (ex : 10m)', m.raidMute]]);
+    if (id === 'mo:prefix') return ask('mo:prefixm', 'Préfixe', [['p', 'Préfixe (1 à 3 caractères, sans espace)', gc.prefix]]);
+    if (id === 'mo:timesm') { m.muteTimes = times('mute', m.muteTimes, MAX_MUTE); m.banTimes = times('ban', m.banTimes, Infinity); }
+    else if (id === 'mo:warnm') { m.warnLimit = num('n', 0, 100, m.warnLimit); m.warnMute = dur('d', m.warnMute); }
+    else if (id === 'mo:spamm') { m.spamCount = num('c', 2, 50, m.spamCount); m.spamSeconds = num('s', 1, 60, m.spamSeconds); m.spamMute = dur('d', m.spamMute); m.mentionLimit = num('n', 2, 50, m.mentionLimit); }
+    else if (id === 'mo:raidm') { m.raidCount = num('c', 2, 100, m.raidCount); m.raidSeconds = num('s', 1, 300, m.raidSeconds); m.raidMute = dur('d', m.raidMute); }
+    else if (id === 'mo:prefixm') { const p = v('p'); if (/^\S{1,3}$/.test(p)) gc.prefix = p; }
+    else if (id === 'mo:trap') gc.trap = { channel: first() };
     save(); await refresh(); return true;
   }
 
@@ -650,32 +589,6 @@ async function handle(i) {
       if (ch) {
         const sent = await rolepanel.send(ch);
         await i.followUp({ content: sent ? `Panel envoyé dans ${ch}.` : 'Impossible d\'envoyer le panel (choisis d\'abord des rôles, vérifie mes permissions).', flags: EPH });
-      }
-      return true;
-    }
-    save(); await refresh(); return true;
-  }
-
-  // Avis
-  if (id.startsWith('ac:')) {
-    const a = gc.avis;
-    if (id === 'ac:chan') a.channel = first();
-    else if (id === 'ac:edit') {
-      await i.showModal(modal('ac:modal', 'Panel d\'avis', [
-        { id: 'title', label: 'Titre', required: true, max: 200, value: a.title },
-        { id: 'message', label: 'Message', long: true, required: true, max: 1500, value: a.message },
-        { id: 'image', label: 'Image ou gif (lien, vide = aucune)', max: 500, value: a.image }
-      ]));
-      return true;
-    } else if (id === 'ac:modal') {
-      const f = i.fields;
-      a.title = f.getTextInputValue('title'); a.message = f.getTextInputValue('message'); a.image = f.getTextInputValue('image').trim() || null;
-    } else if (id === 'ac:send') {
-      const ch = i.guild.channels.cache.get(first());
-      await refresh();
-      if (ch) {
-        const sent = await avis.sendPanel(ch).then(() => true).catch(() => false);
-        await i.followUp({ content: sent ? `Panel envoyé dans ${ch}.` : 'Impossible d\'envoyer le panel (permissions ?).', flags: EPH });
       }
       return true;
     }

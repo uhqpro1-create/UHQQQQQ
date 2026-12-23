@@ -4,13 +4,11 @@ const { card, msg, info, row, btn, styled, del, color, footer, EPH } = require('
 const { can, isOwner, isGlobalOwner } = require('./perms');
 const bot = require('./bot');
 const giveaway = require('./giveaway');
-const xp = require('./xp');
 const tk = require('./tickets');
-const keys = require('./keys');
 const { log } = require('./logs');
 const rolepanel = require('./rolepanel');
-const avis = require('./avis');
 const dmbtn = require('./dmbtn');
+const kiss = require('./kiss');
 
 const verifyRolesOf = (gc) => (gc.verifyRoles && gc.verifyRoles.length ? gc.verifyRoles : (gc.verifyRole ? [gc.verifyRole] : []));
 const denied = (m) => m.reply(info('You cannot use this command.')).then((s) => del(s, 5000)).catch(() => {});
@@ -29,17 +27,11 @@ function noteDelete(m) {
 async function run(m, cmd, args) {
   const gc = g(m.guild.id);
 
-  if (['level', 'niveau', 'top', 'leaderboard'].includes(cmd)) return xp.run(m, cmd === 'niveau' ? 'level' : cmd, args);
+  if (cmd === 'kiss') return kiss.run(m, args);
   if (cmd === 'rolepanel') {
     if (!can(m.member, 'rolepanel')) return denied(m);
     const ok = await rolepanel.send(m.channel);
     if (!ok) return m.reply(info('Pick some roles first in `+panel` (Role panel page).'));
-    return m.delete().catch(() => {});
-  }
-
-  if (cmd === 'avis') {
-    if (!can(m.member, 'avis')) return denied(m);
-    await avis.sendPanel(m.channel);
     return m.delete().catch(() => {});
   }
 
@@ -49,7 +41,6 @@ async function run(m, cmd, args) {
     return m.delete().catch(() => {});
   }
 
-  if (cmd === 'staff') return require('./mp').command(m);
 
   if (cmd === 'israel') {
     if (!can(m.member, 'israel')) return denied(m);
@@ -83,8 +74,6 @@ async function run(m, cmd, args) {
     save(); bot.applyPresence();
     return m.reply(info(`Status updated: ${bot.TYPES[b.type][0]} ${b.status}`));
   }
-
-  if (cmd === 'keyp' || cmd === 'keya') return keys.run(m, cmd);
 
   if (cmd === 'attente') {
     if (!tk.isStaff(m.member, gc)) return denied(m);
@@ -183,9 +172,8 @@ async function run(m, cmd, args) {
 }
 
 async function handle(i) {
-  if (await keys.handle(i)) return true;
+  if (await kiss.handle(i)) return true;
   if (await rolepanel.handle(i)) return true;
-  if (await avis.handle(i)) return true;
   if (await dmbtn.handle(i)) return true;
   if (await giveaway.handle(i)) return true;
   if (i.isButton() && i.customId === 'vf:go') {

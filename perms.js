@@ -8,7 +8,7 @@ const CMDS = {
   rank: P.ManageRoles, dmall: P.Administrator, re: P.ManageChannels, ticket: P.ManageGuild, buy: P.ManageGuild,
   msg: P.ManageMessages, lock: P.ManageChannels, slowmode: P.ManageChannels, giveaway: P.ManageGuild, verif: P.ManageGuild,
   kick: P.KickMembers, warn: P.ModerateMembers, vkick: P.MoveMembers, snipe: P.ManageMessages,
-  rolepanel: P.ManageRoles, avis: P.ManageGuild, dmbtn: P.ManageGuild, israel: P.BanMembers, staff: P.ManageMessages, staffcfg: P.ManageGuild
+  rolepanel: P.ManageRoles, dmbtn: P.ManageGuild, israel: P.BanMembers
 };
 
 const ENV_OWNERS = (process.env.OWNERS || '').split(',').map((x) => x.trim()).filter(Boolean);
@@ -22,10 +22,4 @@ function can(member, cmd) {
   return member.permissions.has(CMDS[cmd]);
 }
 
-function isKeyAdmin(member) {
-  if (isOwner(member.guild, member.id)) return true;
-  const r = g(member.guild.id).keys.adminRoles;
-  return member.roles.cache.some((x) => r.includes(x.id));
-}
-
-module.exports = { CMDS, isOwner, isGlobalOwner, can, isKeyAdmin };
+module.exports = { CMDS, isOwner, isGlobalOwner, can };

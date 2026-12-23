@@ -1,4 +1,4 @@
-const { Client, GatewayIntentBits, Partials, Events } = require('discord.js');
+const { Client, GatewayIntentBits, Events } = require('discord.js');
 const http = require('http');
 const config = require('./config.json');
 const { g, init, flush, initDiscord } = require('./db');
@@ -11,9 +11,8 @@ const panel = require('./panel');
 const tickets = require('./tickets');
 const bot = require('./bot');
 const extras = require('./extras');
-const mp = require('./mp');
 const giveaway = require('./giveaway');
-const xp = require('./xp');
+const dog = require('./dog');
 const jail = require('./jail');
 const { log } = require('./logs');
 
@@ -21,11 +20,9 @@ let local = {};
 try { local = require('./config.local.json'); } catch {}
 const TOKEN = process.env.TOKEN || local.token;
 if (!TOKEN) { console.error('Aucun token : définis la variable TOKEN (Render) ou crée config.local.json.'); process.exit(1); }
-const PREFIX = config.prefix || '+';
 
 const client = new Client({
-  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages, GatewayIntentBits.DirectMessages, GatewayIntentBits.GuildVoiceStates, GatewayIntentBits.MessageContent],
-  partials: [Partials.Channel]
+  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildVoiceStates, GatewayIntentBits.MessageContent]
 });
 bot.setClient(client);
 
@@ -34,22 +31,21 @@ client.once(Events.ClientReady, async () => {
   await initDiscord(client);
   bot.restartStatus();
   bot.applyPresence();
-  for (const guild of client.guilds.cache.values()) log(guild, '**Bot redémarré** : le bot est de nouveau en ligne, tous les réglages, keys et logs ont été rechargés.', 'bot');
+  for (const guild of client.guilds.cache.values()) log(guild, '**Bot redémarré** : le bot est de nouveau en ligne, tous les réglages et logs ont été rechargés.', 'bot');
   commands.restoreTempbans(client);
   giveaway.restore(client);
   jail.start(client);
+  dog.restore(client).catch(() => {});
   bot.start();
   voice.restore(client);
 });
 
 client.on(Events.MessageCreate, async (m) => {
   if (m.author.bot) return;
-  if (!m.guild) {
-    if (bot.cfg().mode === 'on' || isGlobalOwner(m.author.id)) mp.onDM(m, client).catch((e) => console.error('MP :', e.message));
-    return;
-  }
+  if (!m.guild) return; // les MP envoyés au bot ne sont ni lus ni relayés
   if (await extras.trap(m)) return;
   const bm = bot.cfg().mode;
+  const PREFIX = g(m.guild.id).prefix || config.prefix || '+';
   if (bm !== 'on' && !isGlobalOwner(m.author.id)) {
     if (bm === 'maintenance' && m.content.startsWith(PREFIX)) m.reply('Le bot est en maintenance, réessaie plus tard.').catch(() => {});
     return;
@@ -57,8 +53,7 @@ client.on(Events.MessageCreate, async (m) => {
   if (!m.member) await m.guild.members.fetch(m.author.id).catch(() => {});
   if (await check(m)) return;
   tickets.onMessage(m).catch(() => {});
-  if (await mp.onGuildMessage(m).catch(() => false)) return;
-  if (!m.content.startsWith(PREFIX)) { xp.onMessage(m).catch(() => {}); return; }
+  if (!m.content.startsWith(PREFIX)) return;
   const raw = m.content.slice(PREFIX.length);
   const cmd = raw.split(/\s+/)[0].toLowerCase();
   const args = raw.slice(cmd.length).replace(/^ /, '');
@@ -68,6 +63,7 @@ client.on(Events.MessageCreate, async (m) => {
 
 client.on(Events.GuildMemberAdd, async (member) => {
   jail.onJoin(client, member).catch(() => {});
+  dog.enforce(member).catch(() => {});
   raidJoin(member).catch(() => {});
   const gc = g(member.guild.id);
   // Fast ping : mention puis suppression quasi instantanée
@@ -81,6 +77,8 @@ client.on(Events.GuildMemberAdd, async (member) => {
   const ch = member.guild.channels.cache.get(gc.welcome.channel);
   if (ch) ch.send(styled(extras.welcomeText(member), gc.style, `${member}`)).catch(() => {});
 });
+
+client.on(Events.GuildMemberUpdate, (_, member) => dog.enforce(member).catch(() => {}));
 
 client.on(Events.GuildMemberRemove, (member) => {
   jail.onLeave(client, member).catch(() => {});
@@ -105,12 +103,11 @@ client.on(Events.InteractionCreate, async (i) => {
       if (i.isRepliable()) await i.reply({ content: 'Le bot est indisponible pour le moment.', flags: 64 });
       return;
     }
-    if (await mp.handle(i)) return;
     if (await panel.handle(i)) return;
     if (await tickets.handle(i)) return;
     if (await voice.handle(i)) return;
     if (await extras.handle(i)) return;
-    if (i.isButton() && (await commands.handle(i))) return;
+    if ((i.isButton() || i.isModalSubmit()) && (await commands.handle(i))) return;
   } catch (e) {
     console.error(e);
     const p = { content: 'Erreur (vérifie mes permissions).', flags: 64 };

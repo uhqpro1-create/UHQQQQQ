@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const FILE = path.join(__dirname, 'data', 'db.json');
 
-const db = { guilds: {}, bot: { status: '+help', stream: false, url: 'https://twitch.tv/discord' }, tempbans: [], giveaways: [], xp: {}, jailed: {}, warns: {}, vc: {}, tlang: {}, mm: { convs: {}, last: {} } };
+const db = { guilds: {}, bot: { status: '+help', stream: false, url: 'https://twitch.tv/discord' }, tempbans: [], giveaways: [], dogs: {}, jailed: {}, warns: {}, vc: {}, tlang: {} };
 try { Object.assign(db, JSON.parse(fs.readFileSync(FILE, 'utf8'))); } catch {}
 
 // Sauvegarde externe optionnelle (Render gratuit efface le disque à chaque redémarrage)
@@ -108,18 +108,18 @@ const flush = async () => { try { fs.mkdirSync(path.dirname(FILE), { recursive: 
 
 const defaults = () => ({
   owners: [], protectedRoles: [], logs: null,
-  logTypes: { mod: true, members: true, messages: true, tickets: true, protect: true, jail: true, keys: true },
+  logTypes: { mod: true, members: true, messages: true, tickets: true, protect: true, jail: true },
   protect: { spam: false, invites: false, links: false, mentions: false, raid: false },
-  perms: {}, rankRoles: [], style: 'v2', msgStyle: 'embed', trap: { channel: null }, mm: { category: null, staffRole: null, inbound: true },
+  perms: {}, rankRoles: [], style: 'v2', msgStyle: 'embed', trap: { channel: null },
   welcome: { on: false, channel: null, message: 'Welcome {user} to **{server}**!' },
   autorole: [], fastping: [], verifyRole: null, verifyRoles: [], verifyRemove: [],
   verify: { title: '', message: 'Click the button to access the server.', image: null, label: 'Verify' },
-  keys: { list: [], adminRoles: [], rewardRole: null, rewardRoles: [], category: null, panel: { title: 'Key validation', message: 'Enter your key with **Validate my key**: it is validated instantly. Click **View my key** to see your keys.', image: null } },
-  xp: { on: false, rate: 15, cooldown: 60, channel: null, message: 'GG {user}, you reached level {level}!', rewards: {} },
+  prefix: '+',
+  mod: { muteTimes: ['10m', '30m', '1h', '1d'], banTimes: ['10m', '1h', '1d', '7d'], warnLimit: 3, warnMute: '1h', spamCount: 6, spamSeconds: 5, spamMute: '5m', mentionLimit: 5, raidCount: 6, raidSeconds: 10, raidMute: '10m' },
+  dogRoles: [],
   jail: { on: false, guilds: [], role: null, auto: true },
   vocal: { channel: null, category: null, name: "{user}'s voice", stay: null },
   rolepanel: { mode: 'buttons', exclusive: false, roles: [], title: 'Choose your roles', message: 'Click to get or remove a role.', image: null },
-  avis: { channel: null, title: 'Your opinion matters', message: 'Click the button to leave a review. It will be posted live.', image: null, count: 0, sum: 0 },
   dmbtn: { title: 'Message', message: 'Click the button below to receive a message by DM.', label: 'Receive the message', image: null, embedTitle: null, embedMessage: 'Hello {user}, welcome to {server}!', embedImage: null },
   ticket: { types: {}, mode: 'buttons', title: 'Support', message: 'Click below to open a ticket.', image: null, category: null, staffRole: null, options: ['Support'], dm: false, lang: false }
 });
@@ -131,22 +131,16 @@ const OLD = {
   'Vérification': 'Verification',
   'Clique sur le bouton pour accéder au serveur.': 'Click the button to access the server.',
   'Se vérifier': 'Verify',
-  'Validation de key': 'Key validation',
-  'GG {user}, tu passes niveau {level} !': 'GG {user}, you reached level {level}!',
   'Choisis tes rôles': 'Choose your roles',
   'Clique pour obtenir ou retirer un rôle.': 'Click to get or remove a role.',
-  'Ton avis compte': 'Your opinion matters',
-  'Clique sur le bouton pour laisser un avis. Il sera publié en direct.': 'Click the button to leave a review. It will be posted live.',
   'Vocal de {user}': "{user}'s voice"
 };
-const OLD_KEYS = /^Entre ta key avec \*\*Valider ma key\*\*/;
 function migrate(o) {
   for (const k of Object.keys(o)) {
     const v = o[k];
     if (typeof v === 'string') {
       if (OLD[v]) o[k] = OLD[v];
-      else if (OLD_KEYS.test(v)) o[k] = 'Enter your key with **Validate my key**: it is validated instantly. Click **View my key** to see your keys.';
-    } else if (v && typeof v === 'object' && !Array.isArray(v) && k !== 'list') migrate(v);
+    } else if (v && typeof v === 'object' && !Array.isArray(v)) migrate(v);
   }
 }
 let migrated = false;

@@ -1,10 +1,13 @@
+const path = require('path');
 const { ButtonStyle, PermissionFlagsBits: P, MessageFlags } = require('discord.js');
 const { db, g, save } = require('./db');
-const { card, msg, info, row, btn, styled, del, EPH } = require('./ui');
-const { can, isOwner, isKeyAdmin, isGlobalOwner, CMDS } = require('./perms');
+const { card, msg, info, row, btn, modal, styled, del, EPH } = require('./ui');
+const { can, isOwner, isGlobalOwner, CMDS } = require('./perms');
 const { log } = require('./logs');
 const tickets = require('./tickets');
 const extras = require('./extras');
+const dog = require('./dog');
+const { parse, format, MAX_MUTE } = require('./dur');
 
 const pending = new Map(); // id du panel -> motif
 const busyDm = new Set();
@@ -30,27 +33,63 @@ function targetError(m, t) {
   return null;
 }
 
-async function durationPanel(m, kind, target, reason) {
-  const label = kind === 'ban' ? 'Ban' : 'Mute';
-  const buttons = [
-    btn(`md:${kind}:${target.id}:${m.author.id}:10`, '10 minutes', ButtonStyle.Primary),
-    btn(`md:${kind}:${target.id}:${m.author.id}:30`, '30 minutes', ButtonStyle.Primary)
-  ];
-  if (kind === 'ban') buttons.push(btn(`md:${kind}:${target.id}:${m.author.id}:0`, 'Permanent', ButtonStyle.Danger));
-  buttons.push(btn(`md:cancel:${target.id}:${m.author.id}:0`, 'Cancel'));
-  const s = await m.reply(msg(card({ title: label, body: `Target: ${target}\nReason: ${reason}\nChoose the duration. *(this panel disappears in 10 s)*`, rows: [row(...buttons)] })));
-  pending.set(s.id, reason);
-  del(s, 10000);
-  setTimeout(() => pending.delete(s.id), 11000);
+// ---------- Ban / mute avec durée au choix ----------
+const PENDING_MS = 10 * 60 * 1000;
+
+async function sanction(guild, kind, tid, ms, reason, by, client) {
+  const t = await guild.members.fetch(tid).catch(() => null);
+  if (!t) return 'Member not found.';
+  if (kind === 'mute') {
+    if (!ms || ms > MAX_MUTE) return 'A mute must last between 1s and 28d (Discord limit).';
+    const ok = await t.timeout(ms, reason).then(() => true).catch(() => false);
+    if (ok) log(guild, `**Mute** ${format(ms)} : ${t} par ${by}\nMotif : ${reason}`);
+    return ok ? `${t} is muted for **${format(ms)}**.` : 'Unable to mute this member.';
+  }
+  const ok = await guild.members.ban(tid, { reason: `${reason} (by ${by.tag || by.user?.tag})` }).then(() => true).catch(() => false);
+  if (!ok) return 'Unable to ban this member.';
+  clearTempban(guild.id, tid);
+  if (ms) {
+    db.tempbans.push({ guild: guild.id, user: tid, until: Date.now() + ms });
+    save();
+    scheduleUnban(guild.id, tid, ms, client);
+  }
+  log(guild, `**Ban** ${ms ? format(ms) : 'définitif'} : <@${tid}> par ${by}\nMotif : ${reason}`);
+  return `${t.user.tag} is banned${ms ? ` for **${format(ms)}**` : ' permanently'}.`;
 }
 
+async function durationPanel(m, kind, target, reason) {
+  const mod = g(m.guild.id).mod;
+  const id = (v) => `md:${kind}:${target.id}:${m.author.id}:${v}`;
+  const presets = [...new Set((kind === 'ban' ? mod.banTimes : mod.muteTimes).map(parse).filter((x) => x))].slice(0, 5);
+  const buttons = presets.map((ms) => btn(id(ms), format(ms), ButtonStyle.Primary));
+  const others = [btn(id('custom'), 'Custom time')];
+  if (kind === 'ban') others.push(btn(id(0), 'Permanent', ButtonStyle.Danger));
+  others.push(btn(`md:cancel:${target.id}:${m.author.id}:0`, 'Cancel'));
+  const rows = buttons.length ? [row(...buttons), row(...others)] : [row(...others)];
+  pending.set(`${kind}:${target.id}:${m.author.id}`, reason);
+  const s = await m.reply(msg(card({ title: kind === 'ban' ? 'Ban' : 'Mute', body: `Target: ${target}\nReason: ${reason}\nChoose the duration. *(this panel disappears in 60 s)*`, rows })));
+  del(s, 60000);
+  setTimeout(() => pending.delete(`${kind}:${target.id}:${m.author.id}`), PENDING_MS);
+}
+
+// setTimeout est limité à ~24 jours : on découpe les longs bans
+const timers = new Map();
+function clearTempban(guildId, userId) {
+  clearTimeout(timers.get(`${guildId}:${userId}`));
+  timers.delete(`${guildId}:${userId}`);
+  db.tempbans = db.tempbans.filter((b) => !(b.guild === guildId && b.user === userId));
+  save();
+}
 function scheduleUnban(guildId, userId, ms, client) {
-  setTimeout(async () => {
+  const k = `${guildId}:${userId}`;
+  const step = Math.min(Math.max(0, ms), 2147483647);
+  clearTimeout(timers.get(k));
+  timers.set(k, setTimeout(async () => {
+    if (ms > step) return scheduleUnban(guildId, userId, ms - step, client);
     const guild = client.guilds.cache.get(guildId);
     if (guild) await guild.members.unban(userId, 'Temporary ban ended').catch(() => {});
-    db.tempbans = db.tempbans.filter((b) => !(b.guild === guildId && b.user === userId));
-    save();
-  }, Math.max(0, ms));
+    clearTempban(guildId, userId);
+  }, step));
 }
 
 function restoreTempbans(client) {
@@ -58,16 +97,19 @@ function restoreTempbans(client) {
 }
 
 const HELP = [
-  ['ban @member [reason]', 'ban', 'Ban (10 min, 30 min or permanent)'],
+  ['ban @member [time] [reason]', 'ban', 'Ban (e.g. +ban @x 7d spam), no time = buttons'],
   ['unban <id>', 'ban', 'Unban'],
-  ['mute @member [reason]', 'mute', 'Mute (10 or 30 min)'],
+  ['mute @member [time] [reason]', 'mute', 'Mute (30s, 10m, 2h, 3d... max 28d)'],
   ['unmute @member', 'mute', 'Remove a mute'],
   ['clear <1-100>', 'clear', 'Delete messages'],
   ['kick @member [reason]', 'kick', 'Kick a member'],
-  ['warn @member [reason]', 'warn', 'Warn a member (3 warnings = 1 h mute)'],
+  ['warn @member [reason]', 'warn', 'Warn a member (auto mute at the limit)'],
   ['warns [@member]', 'warn', 'List warnings'],
   ['clearwarns @member', 'warn', 'Clear warnings'],
   ['vkick @member', 'vkick', 'Disconnect a member from voice'],
+  ['kiss @member', null, 'Ask for a kiss (accept / refuse)'],
+  ['dog @member', 'dog', 'Rename a member and lock the nickname'],
+  ['undog @member', 'dog', 'Free your dog (the one who dogged, or an owner)'],
   ['rank @member @role', 'rank', 'Give / remove an allowed role'],
   ['dmall [speed] [mention] [@role] <message>', 'dmall', 'DM the whole server (speed = fast)'],
   ['re', 're', 'Reset the channel'],
@@ -79,19 +121,13 @@ const HELP = [
   ['giveaway <duration> <winners> <prize>', 'giveaway', 'Start a giveaway (join with a button)'],
   ['reroll <message id>', 'giveaway', 'Pick a new winner'],
   ['rolepanel', 'rolepanel', 'Send the role panel (buttons or menu)'],
-  ['avis', 'avis', 'Send the review panel'],
   ['dmbtn', 'dmbtn', 'Send the DM panel (button that DMs an embed to whoever clicks it)'],
   ['israel [#channel] / israel off', 'israel', 'Trap channel: anyone who writes there is banned and their last 7 days of messages are deleted'],
-  ['staff', 'staff', 'Send the staff panel: start private conversations with users through the bot (buttons)'],
   ['snipe', 'snipe', 'Last deleted message in the channel'],
   ['statut <text> / stream <text> [link]', 'bot', 'Change the bot status (bot owner)'],
-  ['keyP', 'keys', 'Send the public key panel (Validate / View my key)'],
-  ['keyA', 'keys', 'Key admin panel (create, assign, remove)'],
   ['verif', 'verif', 'Send the verification message (button)'],
   ['bienvenue', 'verif', 'Preview the welcome message'],
   ['attente', null, 'List of waiting tickets (staff)'],
-  ['level [@member]', null, 'Your level and XP'],
-  ['top', null, 'Level leaderboard'],
   ['avatar [@member]', null, 'Show an avatar'],
   ['userinfo [@member]', null, 'Member info'],
   ['serverinfo', null, 'Server info'],
@@ -100,11 +136,12 @@ const HELP = [
 
 async function run(m, cmd, args) {
   const gc = g(m.guild.id);
+  const P = gc.prefix || '+';
 
   if (cmd === 'help') {
-    const lines = HELP.filter((h) => !h[1] || (h[1] === 'keys' ? isKeyAdmin(m.member) : h[1] === 'bot' ? isGlobalOwner(m.author.id) : can(m.member, h[1]))).map((h) => `\`+${h[0]}\` : ${h[2]}`);
-    if (isOwner(m.guild, m.author.id)) lines.unshift('`+panel` : configuration panel (owners)');
-    lines.push('`+emojis` : list the server emojis (to copy into your messages)');
+    const lines = HELP.filter((h) => !h[1] || (h[1] === 'dog' ? dog.canDog(m.member) : h[1] === 'bot' ? isGlobalOwner(m.author.id) : can(m.member, h[1]))).map((h) => `\`${P}${h[0]}\` : ${h[2]}`);
+    if (isOwner(m.guild, m.author.id)) lines.unshift(`\`${P}panel\` : configuration panel (owners)`);
+    lines.push(`\`${P}emojis\` : list the server emojis (to copy into your messages)`);
     return m.reply(info(`## Commands\n${lines.join('\n')}`));
   }
 
@@ -115,7 +152,7 @@ async function run(m, cmd, args) {
   }
 
   if (cmd === 'panel') {
-    if (!isOwner(m.guild, m.author.id)) return reply(m, 'Owners only.', 5000);
+    if (!isOwner(m.guild, m.author.id)) return; // non-owners : aucune réponse
     const panel = require('./panel');
     return m.reply(panel.view(m.guild, 0, m.author.id));
   }
@@ -158,7 +195,10 @@ async function run(m, cmd, args) {
     const t = await getMember(m, args);
     const err = targetError(m, t);
     if (err) return reply(m, err, 6000);
-    return durationPanel(m, cmd, t, reasonOf(args));
+    const words = args.replace(/<@!?\d+>|\d{17,20}/, ' ').trim().split(/\s+/);
+    const direct = /^(\d+[smhdjw]|perm)$/i.test(words[0] || '') ? parse(words[0]) : null;
+    if (direct === null) return durationPanel(m, cmd, t, words.join(' ') || 'No reason');
+    return reply(m, await sanction(m.guild, cmd, t.id, direct, words.slice(1).join(' ') || 'No reason', m.author, m.client), 6000);
   }
 
   if (cmd === 'unmute') {
@@ -175,8 +215,49 @@ async function run(m, cmd, args) {
     const id = (args.match(/\d{17,20}/) || [])[0];
     if (!id) return reply(m, 'Usage: `+unban <id>`', 5000);
     const ok = await m.guild.members.unban(id).then(() => true).catch(() => false);
+    if (ok) clearTempban(m.guild.id, id);
     if (ok) log(m.guild, `**Unban** : <@${id}> par ${m.author}`);
     return reply(m, ok ? `<@${id}> has been unbanned.` : 'Unable to unban this ID.', 6000);
+  }
+
+  if (cmd === 'dog') {
+    if (!dog.canDog(m.member)) return reply(m, 'You cannot use this command.', 5000);
+    const t = await getMember(m, args);
+    const err = targetError(m, t);
+    if (err) return reply(m, err, 6000);
+    if (t.user.bot) return reply(m, 'You cannot dog a bot.', 5000);
+    const already = dog.get(m.guild.id, t.id);
+    if (already) return reply(m, `This person is already the dog of <@${already.by}>.`, 6000);
+    if (!t.manageable) return reply(m, 'I cannot change this nickname (check the Manage Nicknames permission and my role position).', 8000);
+    const byName = dog.get(m.guild.id, m.author.id)?.name || m.member.displayName;
+    const nick = dog.dogNick(t.displayName, byName);
+    // réservé avant le renommage : deux personnes ne peuvent pas dog en même temps
+    dog.list(m.guild.id)[t.id] = { by: m.author.id, old: t.nickname, name: t.displayName, nick };
+    const ok = await t.setNickname(nick, `Dog by ${m.author.tag}`).then(() => true).catch(() => false);
+    if (!ok) { delete dog.list(m.guild.id)[t.id]; return reply(m, 'Unable to change this nickname.', 6000); }
+    dog.save();
+    log(m.guild, `**Dog** : ${t} par ${m.author}`);
+    const done = msg(card({ body: `${m.author} a dog ${t} 🐶`, image: 'attachment://dog.gif' }));
+    // message + GIF (il reste dans le salon) ; sans la permission d'envoyer des fichiers, le texte part seul
+    return m.reply({ ...done, files: [{ attachment: path.join(__dirname, 'dog.gif'), name: 'dog.gif' }] })
+      .catch(() => reply(m, `${m.author} a dog ${t} 🐶`));
+  }
+
+  if (cmd === 'undog') {
+    const id = m.mentions.users.first()?.id || (args.match(/\d{17,20}/) || [])[0];
+    if (!id) return reply(m, 'Usage: `+undog @member`', 5000);
+    const d = dog.get(m.guild.id, id);
+    if (!d) return reply(m, 'This person is not a dog.', 5000);
+    if (d.by !== m.author.id && !isOwner(m.guild, m.author.id)) return reply(m, `Only <@${d.by}> or an owner can undog this person.`, 6000);
+    delete dog.list(m.guild.id)[id];
+    const t = await m.guild.members.fetch(id).catch(() => null);
+    if (t) {
+      const ok = await t.setNickname(d.old, `Undog by ${m.author.tag}`).then(() => true).catch(() => false);
+      if (!ok) { dog.list(m.guild.id)[id] = d; return reply(m, 'Unable to restore the nickname (check my permissions).', 6000); }
+    }
+    dog.save();
+    log(m.guild, `**Undog** : <@${id}> par ${m.author}`);
+    return reply(m, `<@${id}> is free.`, 6000);
   }
 
   if (cmd === 'rank') {
@@ -249,7 +330,9 @@ async function run(m, cmd, args) {
     t.send(info(`You received a warning on **${m.guild.name}**: ${reason}`)).catch(() => {});
     log(m.guild, `**Warn** : ${t} par ${m.author} (${list.length} au total)\nMotif : ${reason}`);
     let extra = '';
-    if (list.length >= 3) { await t.timeout(60 * 60 * 1000, '3 warnings').catch(() => {}); extra = ' (3 warnings: 1 h mute)'; }
+    const { warnLimit, warnMute } = gc.mod;
+    const wms = Math.min(parse(warnMute) || 0, MAX_MUTE);
+    if (warnLimit && wms && list.length >= warnLimit) { await t.timeout(wms, `${list.length} warnings`).catch(() => {}); extra = ` (${list.length} warnings: ${format(wms)} mute)`; }
     return reply(m, `${t} now has **${list.length}** warning(s)${extra}.`, 8000);
   }
 
@@ -287,35 +370,27 @@ async function run(m, cmd, args) {
 
 async function handle(i) {
   if (!i.customId.startsWith('md:')) return false;
-  const [, kind, tid, mid, mins] = i.customId.split(':');
+  const [, kind, tid, mid, val] = i.customId.split(':');
   if (i.user.id !== mid) { await i.reply({ content: 'This panel is not for you.', flags: EPH }); return true; }
   if (kind === 'cancel') { await i.message.delete().catch(() => {}); return true; }
+  if (!can(i.member, kind)) { await i.reply({ content: 'You cannot use this command.', flags: EPH }); return true; }
+
+  if (val === 'custom') {
+    await i.showModal(modal(`md:${kind}:${tid}:${mid}:modal`, 'Custom time', [{ id: 'time', label: kind === 'mute' ? 'Time (30s, 10m, 2h, 3d, max 28d)' : 'Time (10m, 2h, 3d, 2w, perm)', required: true, max: 10 }]));
+    return true;
+  }
+  const ms = val === 'modal' ? parse(i.fields.getTextInputValue('time')) : Number(val);
+  if (ms === null) { await i.reply({ content: 'Invalid time. Examples: 10m, 2h, 3d.', flags: EPH }); return true; }
 
   await i.deferUpdate();
-  const reason = pending.get(i.message.id) || 'No reason';
-  pending.delete(i.message.id);
-  const minutes = parseInt(mins, 10);
+  const k = `${kind}:${tid}:${mid}`;
+  const reason = pending.get(k) || 'No reason';
+  pending.delete(k);
   const t = await i.guild.members.fetch(tid).catch(() => null);
-  await i.message.delete().catch(() => {});
-  let text;
-  if (!t) text = 'Member not found.';
-  else if (kind === 'mute') {
-    const ok = await t.timeout(minutes * 60000, reason).then(() => true).catch(() => false);
-    text = ok ? `${t} is muted for **${minutes} min**.` : 'Unable to mute this member.';
-    if (ok) log(i.guild, `**Mute** ${minutes} min : ${t} par ${i.user}\nMotif : ${reason}`);
-  } else {
-    const ok = await i.guild.members.ban(tid, { reason: `${reason} (by ${i.user.tag})` }).then(() => true).catch(() => false);
-    text = ok ? `${t.user.tag} is banned${minutes ? ` for **${minutes} min**` : ' permanently'}.` : 'Unable to ban this member.';
-    if (ok) {
-      log(i.guild, `**Ban** ${minutes ? minutes + ' min' : 'définitif'} : <@${tid}> par ${i.user}\nMotif : ${reason}`);
-      if (minutes) {
-        db.tempbans.push({ guild: i.guild.id, user: tid, until: Date.now() + minutes * 60000 });
-        save();
-        scheduleUnban(i.guild.id, tid, minutes * 60000, i.client);
-      }
-    }
-  }
-  const s = await i.channel.send(info(text)).catch(() => null);
+  // on revérifie la cible au moment du clic
+  const err = targetError({ guild: i.guild, author: i.user, member: i.member }, t);
+  if (i.message) await i.message.delete().catch(() => {});
+  const s = await i.channel.send(info(err || await sanction(i.guild, kind, tid, ms, reason, i.user, i.client))).catch(() => null);
   if (s) del(s, 6000);
   return true;
 }
