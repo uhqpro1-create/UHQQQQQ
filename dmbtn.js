@@ -6,7 +6,7 @@ function view(guild) {
   const d = g(guild.id).dmbtn;
   return msg(card({
     title: d.title, body: d.message, image: d.image,
-    rows: [row(btn('db:open', d.label || 'Receive the message', ButtonStyle.Primary))]
+    rows: [row(btn('db:open', d.label || 'Recevoir le message', ButtonStyle.Primary))]
   }));
 }
 const sendPanel = (channel) => channel.send(view(channel.guild));
@@ -20,7 +20,7 @@ async function handle(i) {
   if (d.embedTitle) embed.setTitle(d.embedTitle.slice(0, 256));
   if (d.embedImage) embed.setImage(d.embedImage);
   const ok = await i.user.send({ embeds: [embed] }).then(() => true).catch(() => false);
-  await i.reply({ content: ok ? 'Check your DMs!' : 'I could not send you a DM (check your privacy settings).', flags: EPH });
+  await i.reply({ content: ok ? 'Regarde tes MP !' : 'Je n’ai pas pu t’envoyer de MP (vérifie tes paramètres de confidentialité).', flags: EPH });
   return true;
 }
 

@@ -13,6 +13,7 @@ const bot = require('./bot');
 const extras = require('./extras');
 const giveaway = require('./giveaway');
 const dog = require('./dog');
+const stats = require('./stats');
 const marry = require('./marry');
 const jail = require('./jail');
 const { log } = require('./logs');
@@ -37,6 +38,7 @@ client.once(Events.ClientReady, async () => {
   giveaway.restore(client);
   jail.start(client);
   dog.restore(client).catch(() => {});
+  stats.start(client);
   bot.start();
   voice.restore(client);
 });
@@ -53,6 +55,7 @@ client.on(Events.MessageCreate, async (m) => {
   }
   if (!m.member) await m.guild.members.fetch(m.author.id).catch(() => {});
   if (await check(m)) return;
+  stats.onMessage(m).catch(() => {});
   tickets.onMessage(m).catch(() => {});
   if (!m.content.startsWith(PREFIX)) return;
   const raw = m.content.slice(PREFIX.length);
@@ -97,7 +100,7 @@ client.on(Events.MessageDelete, (m) => {
   log(m.guild, `**Message supprimé** de ${m.author} dans ${m.channel}\n${m.content.slice(0, 1000)}`, 'messages');
 });
 
-client.on(Events.VoiceStateUpdate, (o, n) => voice.onVoice(o, n).catch(() => {}));
+client.on(Events.VoiceStateUpdate, (o, n) => { stats.onVoice(o, n); voice.onVoice(o, n).catch(() => {}); });
 
 client.on(Events.InteractionCreate, async (i) => {
   try {
@@ -121,6 +124,6 @@ process.on('unhandledRejection', (e) => console.error(e));
 // Render : petit serveur HTTP + auto-ping pour éviter la mise en veille
 if (process.env.PORT) http.createServer((_, r) => r.end('ok')).listen(process.env.PORT);
 if (process.env.RENDER_EXTERNAL_URL) setInterval(() => fetch(process.env.RENDER_EXTERNAL_URL).catch(() => {}), 10 * 60 * 1000);
-for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, async () => { await flush(); process.exit(0); });
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, async () => { stats.flushVoice(); await flush(); process.exit(0); });
 
 init().then(() => client.login(TOKEN));

@@ -35,7 +35,7 @@ function panelView(guild) {
   const opts = optionsOf(t);
   let r;
   if (t.mode === 'menu') {
-    const s = new StringSelectMenuBuilder().setCustomId('tk:menu').setPlaceholder('Choose the ticket type');
+    const s = new StringSelectMenuBuilder().setCustomId('tk:menu').setPlaceholder('Choisis le type de ticket');
     opts.slice(0, 25).forEach((o, idx) => s.addOptions({ label: o.slice(0, 100), value: String(idx) }));
     r = row(s);
   } else {
@@ -44,9 +44,9 @@ function panelView(guild) {
   return msg(card({ title: t.title, body: t.message, image: t.image, rows: [r] }));
 }
 const sendPanel = (channel) => channel.send(panelView(channel.guild));
-const sendBuyPanel = (channel) => channel.send(msg(row(btn('tk:buy', 'Buy', ButtonStyle.Success, '🛒'))));
+const sendBuyPanel = (channel) => channel.send(msg(row(btn('tk:buy', 'Acheter', ButtonStyle.Success, '🛒'))));
 
-// Textes du ticket selon la langue choisie (fr / en). Par défaut : anglais.
+// Textes du ticket selon la langue choisie (fr / en). Par défaut : français.
 const TXT = {
   en: {
     status: 'Status', open: 'Open', wait: 'Waiting', prog: 'In progress',
@@ -72,8 +72,8 @@ const TXT = {
   }
 };
 // Langue d'un ticket : 'fr' | 'en' | 'pending' (choix pas encore fait). Stockée dans la base (pas dans le sujet du salon : limite Discord).
-const langOf = (ch) => db.tlang[ch.id] || 'en';
-const tx = (lang) => TXT[lang === 'fr' ? 'fr' : 'en'];
+const langOf = (ch) => db.tlang[ch.id] || 'fr';
+const tx = (lang) => TXT[lang === 'en' ? 'en' : 'fr'];
 
 const langCard = () => msg(card({
   title: 'Language / Langue',
@@ -85,7 +85,7 @@ const ticketCard = (label, state, role, lang) => {
   if (lang === 'pending') return langCard();
   const T = tx(lang);
   return msg(card({
-    title: `Ticket${lang === 'fr' ? ' ' : ''}: ${label}`,
+    title: `Ticket${lang === 'en' ? '' : ' '}: ${label}`,
     body: [
       `**${T.status}**: ${T[state]}`,
       state === 'wait' ? T.waitBody : state === 'prog' ? T.progBody : T.openBody(role)
@@ -142,7 +142,7 @@ async function transcript(ch) {
   }
   return out.reverse().map((m) => {
     const files = m.attachments.size ? ' ' + [...m.attachments.values()].map((a) => a.url).join(' ') : '';
-    const body = m.content || (m.components.length ? '[bot panel]' : '');
+    const body = m.content || (m.components.length ? '[panneau du bot]' : '');
     return `[${new Date(m.createdTimestamp).toISOString()}] ${m.author.tag}: ${body}${files}`;
   }).join('\n');
 }
@@ -153,7 +153,7 @@ async function openTicket(i, idx, forced) {
   const opts = optionsOf(t);
   const label = (forced || opts[idx] || opts[0]).replace(/:/g, '-');
   const existing = i.guild.channels.cache.find((c) => c.topic && c.topic.startsWith(`ticket:${i.user.id}:`));
-  if (existing) return i.reply({ content: `You already have a ticket: ${existing}`, flags: EPH });
+  if (existing) return i.reply({ content: `Tu as déjà un ticket : ${existing}`, flags: EPH });
   await i.deferReply({ flags: EPH });
 
   const role = roleFor(gc, label);
@@ -180,7 +180,7 @@ async function openTicket(i, idx, forced) {
   await ch.setTopic(topicOf(i.user.id, label, 'open', cardMsg.id)).catch(() => {});
   if (ping) setTimeout(() => ping.delete().catch(() => {}), 2000);
   log(i.guild, `**Ticket ouvert** : ${ch} par ${i.user} (${label})`, 'tickets');
-  return i.editReply({ content: `Ticket created: ${ch}` });
+  return i.editReply({ content: `Ticket créé : ${ch}` });
 }
 
 async function handle(i) {
@@ -189,13 +189,13 @@ async function handle(i) {
   if (!i.guild) return true;
   const gc = g(i.guild.id);
 
-  if (i.isButton() && id === 'tk:buy') { await openTicket(i, 0, 'Buy'); return true; }
+  if (i.isButton() && id === 'tk:buy') { await openTicket(i, 0, 'Achat'); return true; }
   if (i.isButton() && id.startsWith('tk:open:')) { await openTicket(i, parseInt(id.split(':')[2], 10) || 0); return true; }
   if (i.isStringSelectMenu() && id === 'tk:menu') { await openTicket(i, parseInt(i.values[0], 10) || 0); return true; }
 
   if (i.isButton() && id.startsWith('tk:lang:')) {
     const c = i.channel;
-    if (!c || !c.topic || !c.topic.startsWith('ticket:')) { await i.reply({ content: 'Not a ticket.', flags: EPH }); return true; }
+    if (!c || !c.topic || !c.topic.startsWith('ticket:')) { await i.reply({ content: 'Ce n’est pas un ticket.', flags: EPH }); return true; }
     const q = parse(c);
     if (i.user.id !== q.uid && !isStaff(i.member, gc, q.label)) { await i.reply({ content: 'Only the ticket owner or the staff can choose. / Seul le propriétaire du ticket ou le staff peut choisir.', flags: EPH }); return true; }
     const chosen = id.endsWith(':fr') ? 'fr' : 'en';

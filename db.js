@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const FILE = path.join(__dirname, 'data', 'db.json');
 
-const db = { guilds: {}, bot: { status: '+help', stream: false, url: 'https://twitch.tv/discord' }, tempbans: [], giveaways: [], dogs: {}, marriages: {}, adoptions: {}, jailed: {}, warns: {}, vc: {}, tlang: {} };
+const db = { guilds: {}, bot: { status: '+help', stream: false, url: 'https://twitch.tv/discord' }, tempbans: [], giveaways: [], dogs: {}, xp: {}, boards: {}, marriages: {}, adoptions: {}, jailed: {}, warns: {}, vc: {}, tlang: {} };
 try { Object.assign(db, JSON.parse(fs.readFileSync(FILE, 'utf8'))); } catch {}
 
 // Sauvegarde externe optionnelle (Render gratuit efface le disque à chaque redémarrage)
@@ -96,7 +96,7 @@ async function pushDiscord() {
 let timer = null, gtimer = null;
 function save() {
   db.savedAt = Date.now();
-  if (dChannel) { clearTimeout(dtimer); dtimer = setTimeout(pushDiscord, 10000); }
+  if (dChannel && !dtimer) dtimer = setTimeout(() => { dtimer = null; pushDiscord(); }, 10000);
   clearTimeout(timer);
   timer = setTimeout(() => {
     try { fs.mkdirSync(path.dirname(FILE), { recursive: true }); fs.writeFileSync(FILE, JSON.stringify(db, null, 2)); } catch {}
@@ -110,29 +110,34 @@ const defaults = () => ({
   logTypes: { mod: true, members: true, messages: true, tickets: true, protect: true, jail: true },
   protect: { spam: false, invites: false, links: false, mentions: false, raid: false },
   perms: {}, rankRoles: [], style: 'v2', msgStyle: 'embed', trap: { channel: null },
-  welcome: { on: false, channel: null, message: 'Welcome {user} to **{server}**!' },
+  welcome: { on: false, channel: null, message: "Bienvenue {user} sur **{server}** !" },
   autorole: [], fastping: [], verifyRole: null, verifyRoles: [], verifyRemove: [],
-  verify: { title: '', message: 'Click the button to access the server.', image: null, label: 'Verify' },
+  verify: { title: '', message: "Clique sur le bouton pour accéder au serveur.", image: null, label: "Se vérifier" },
   prefix: '+',
   mod: { muteTimes: ['10m', '30m', '1h', '1d'], banTimes: ['10m', '1h', '1d', '7d'], warnLimit: 3, warnMute: '1h', spamCount: 6, spamSeconds: 5, spamMute: '5m', mentionLimit: 5, raidCount: 6, raidSeconds: 10, raidMute: '10m' },
-  dogRoles: [], marryRole: null,
+  dogRoles: [],
+  xp: { on: true, rate: 15, cooldown: 60, channel: null, message: 'GG {user}, tu passes niveau {level} !', rewards: {} }, marryRole: null,
   jail: { on: false, guilds: [], role: null, auto: true },
-  vocal: { channel: null, category: null, name: "{user}'s voice", stay: null },
-  rolepanel: { mode: 'buttons', exclusive: false, roles: [], title: 'Choose your roles', message: 'Click to get or remove a role.', image: null },
-  dmbtn: { title: 'Message', message: 'Click the button below to receive a message by DM.', label: 'Receive the message', image: null, embedTitle: null, embedMessage: 'Hello {user}, welcome to {server}!', embedImage: null },
-  ticket: { types: {}, mode: 'buttons', title: 'Support', message: 'Click below to open a ticket.', image: null, category: null, staffRole: null, options: ['Support'], dm: false, lang: false }
+  vocal: { channel: null, category: null, name: "Vocal de {user}", stay: null },
+  rolepanel: { mode: 'buttons', exclusive: false, roles: [], title: "Choisis tes rôles", message: "Clique pour obtenir ou retirer un rôle.", image: null },
+  dmbtn: { title: 'Message', message: "Clique sur le bouton pour recevoir un message en MP.", label: "Recevoir le message", image: null, embedTitle: null, embedMessage: "Salut {user}, bienvenue sur {server} !", embedImage: null },
+  ticket: { types: {}, mode: 'buttons', title: 'Support', message: "Clique ci-dessous pour ouvrir un ticket.", image: null, category: null, staffRole: null, options: ['Support'], dm: false, lang: false }
 });
 
 // Anciens textes par défaut en français -> anglais (les textes modifiés à la main ne sont pas touchés)
+// Anciens textes par défaut en anglais -> français (les textes modifiés à la main ne sont pas touchés)
 const OLD = {
-  'Clique ci-dessous pour ouvrir un ticket.': 'Click below to open a ticket.',
-  'Bienvenue {user} sur **{server}** !': 'Welcome {user} to **{server}**!',
-  'Vérification': 'Verification',
-  'Clique sur le bouton pour accéder au serveur.': 'Click the button to access the server.',
-  'Se vérifier': 'Verify',
-  'Choisis tes rôles': 'Choose your roles',
-  'Clique pour obtenir ou retirer un rôle.': 'Click to get or remove a role.',
-  'Vocal de {user}': "{user}'s voice"
+  "Bienvenue {user} sur **{server}** !": "Bienvenue {user} sur **{server}** !",
+  "Clique ci-dessous pour ouvrir un ticket.": "Clique ci-dessous pour ouvrir un ticket.",
+  "Clique sur le bouton pour accéder au serveur.": "Clique sur le bouton pour accéder au serveur.",
+  "Se vérifier": "Se vérifier",
+  "GG {user}, tu passes niveau {level} !": "GG {user}, tu passes niveau {level} !",
+  "Choisis tes rôles": "Choisis tes rôles",
+  "Clique pour obtenir ou retirer un rôle.": "Clique pour obtenir ou retirer un rôle.",
+  "{user}'s voice": "Vocal de {user}",
+  "Clique sur le bouton pour recevoir un message en MP.": "Clique sur le bouton pour recevoir un message en MP.",
+  "Recevoir le message": "Recevoir le message",
+  "Salut {user}, bienvenue sur {server} !": "Salut {user}, bienvenue sur {server} !"
 };
 function migrate(o) {
   for (const k of Object.keys(o)) {
