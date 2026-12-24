@@ -1,0 +1,56 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dashboard</title>
+<style>
+:root{color-scheme:dark;--bg:#0f1014;--c:#191b22;--l:#2a2d38;--t:#e8e9ee;--m:#8b8fa0;--a:#6c74f5}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:14px system-ui,sans-serif;padding:16px;max-width:1000px;margin:auto}
+input,button{font:inherit;color:var(--t);background:var(--c);border:1px solid var(--l);border-radius:8px;padding:8px 12px}button{cursor:pointer}button.on{background:var(--a);border-color:var(--a)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.box{background:var(--c);border:1px solid var(--l);border-radius:12px;padding:12px;overflow:auto}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px;border-bottom:1px solid var(--l);vertical-align:top;white-space:pre-wrap}th{color:var(--m)}.stat{flex:1;min-width:120px}.stat b{display:block;font-size:24px}
+</style>
+<h2 id="title">Dashboard</h2>
+<div id="login" class="row"><input id="pw" type="password" placeholder="Mot de passe"><button id="go">Entrer</button></div>
+<div id="app" hidden>
+<div class="row" id="stats"></div>
+<div class="row"><input id="uid" placeholder="ID Discord"><input id="why" placeholder="Raison"></div>
+<div class="row" id="acts"></div>
+<div class="row" id="tabs"></div>
+<div class="row"><input id="q" placeholder="Rechercher…" style="flex:1"></div>
+<div class="box"><table id="tb"></table></div></div>
+<p id="msg" role="status"></p>
+<script>
+const $=id=>document.getElementById(id);let pass='',D,tab='Top invitants',audit=[];
+const api=async(u,o={})=>{const r=await fetch('/api/'+u,{...o,headers:{'x-pass':encodeURIComponent(pass)}});const j=await r.json();if(!r.ok)throw Error(j.error);return j};
+const say=t=>$('msg').textContent=t,who=id=>id?(D.names[id]||id):'inconnu',date=t=>t?new Date(t).toLocaleString('fr-FR'):'';
+const btn=(label,fn,on)=>{const b=document.createElement('button');b.textContent=label;b.onclick=fn;if(on)b.className='on';return b};
+async function act(action,id=$('uid').value.trim()){
+  if(!id)return say('Entre un ID Discord.');
+  if(!$('app').dataset.ok||$('app').dataset.ok!==action+id){$('app').dataset.ok=action+id;return say('Clique encore une fois pour confirmer : '+action+' '+id)}
+  delete $('app').dataset.ok;
+  try{say((await api('action',{method:'POST',body:JSON.stringify({action,id,reason:$('why').value})})).message);await load()}catch(e){say(e.message)}
+}
+const VIEWS={
+ 'Top invitants':()=>{const s={};for(const j of D.joins)if(j.inviter){const x=s[j.inviter]||={t:0,l:0};x.t++;if(j.left)x.l++}return[['Membre','Invités','Partis','Restés'],Object.entries(s).sort((a,b)=>b[1].t-a[1].t).map(([id,x])=>[who(id),x.t,x.l,x.t-x.l])]},
+ 'Arrivées':()=>[['Date','Membre','ID','Invité par','Code','Parti le'],D.joins.map(j=>[date(j.at),j.tag,j.id,who(j.inviter),j.code||'?',date(j.left)])],
+ 'Invitations':()=>[['Code','Créateur','Utilisations','Salon','Créée le',''],D.invites.map(v=>[v.code,who(v.by),v.uses,v.channel,date(v.created),btn('Supprimer',()=>act('delinvite',v.code))])],
+ 'Logs':()=>[['Date','Type','Détail'],D.logs.map(l=>[date(l.at),l.type,l.text.replace(/\*\*/g,'').replace(/<@!?(\d+)>/g,(_,i)=>'@'+who(i))])],
+ 'Audit Discord':()=>[['Date','Détail'],audit.map(l=>[date(l.at),l.text])],
+ 'Jail':()=>[['Membre','ID','Par','Raison','Depuis',''],D.jailed.map(j=>[who(j.id),j.id,j.by,j.reason,date(j.at),btn('Libérer',()=>act('unjail',j.id))])],
+ 'Liste noire':()=>[['Membre','ID',''],D.blacklist.map(id=>[who(id),id,btn('Retirer',()=>act('unblock',id))])]
+};
+function draw(){
+  $('tabs').replaceChildren(...Object.keys(VIEWS).map(n=>btn(n,async()=>{tab=n;try{if(n==='Audit Discord')audit=await api('audit')}catch(e){say(e.message)}draw()},n===tab)));
+  const[h,rows]=VIEWS[tab](),q=$('q').value.toLowerCase();
+  const tr=(cells,tag)=>{const r=document.createElement('tr');for(const c of cells){const d=document.createElement(tag);d.append(c??'');r.append(d)}return r};
+  const list=rows.filter(r=>r.join(' ').toLowerCase().includes(q)).slice(0,500);
+  $('tb').replaceChildren(tr(h,'th'),...list.map(r=>tr(r,'td')));
+  if(!list.length)$('tb').append(tr(['Rien pour le moment.'],'td'));
+}
+async function load(){
+  D=await api('state');$('title').textContent=D.server;
+  $('stats').replaceChildren(...[['Membres',D.members],['Invitations',D.canSeeInvites?D.invites.length:'permission manquante'],['En jail',D.jailed.length],['Liste noire',D.blacklist.length]].map(([k,v])=>{const d=document.createElement('div'),b=document.createElement('b');d.className='box stat';b.textContent=v;d.append(k,b);return d}));
+  draw();
+}
+$('acts').append(...[['Jail','jail'],['Unjail','unjail'],['Kick','kick'],['Ban','ban'],['Unban','unban'],['Blacklist bot','block'],['Retirer blacklist','unblock']].map(([l,a])=>btn(l,()=>act(a))));
+$('go').onclick=async()=>{pass=$('pw').value;try{await load();$('login').hidden=true;$('app').hidden=false;say('')}catch(e){say(e.message)}};
+$('pw').onkeydown=e=>{if(e.key==='Enter')$('go').click()};
+$('q').oninput=draw;
+</script></html>

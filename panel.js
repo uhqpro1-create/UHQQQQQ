@@ -14,7 +14,7 @@ const dmbtn = require('./dmbtn');
 const { log } = require('./logs');
 
 const { parse, format, MAX_MUTE } = require('./dur');
-const PAGE_NAMES = ['Accueil', 'Protections', 'Owners', 'Permissions', 'Messages et bienvenue', 'Tickets', 'Rank', 'Outils', 'Dog', 'Jail', 'Logs', 'Modération', 'Statut du bot', 'Vocaux perso', 'Types de tickets', 'Panel de rôles', 'Message privé (DM)', 'Mariage', 'Niveaux'];
+const PAGE_NAMES = ['Accueil', 'Protections', 'Owners', 'Permissions', 'Messages et bienvenue', 'Tickets', 'Rank', 'Outils', 'Dog', 'Jail', 'Logs', 'Modération', 'Statut du bot', 'Vocaux perso', 'Types de tickets', 'Panel de rôles', 'Message privé (DM)', 'Mariage'];
 const N = PAGE_NAMES.length;
 const typeSel = new Map(); // id du serveur -> type de ticket choisi
 const curType = (guild, gc) => { const o = gc.ticket.options.slice(0, 25); const s = typeSel.get(guild.id); return o.includes(s) ? s : o[0]; };
@@ -351,26 +351,7 @@ const PAGES = [
       `Commandes pour tout le monde : \`${gc.prefix}couple @membre\`, \`${gc.prefix}rupture\`, \`${gc.prefix}marry @membre\`, \`${gc.prefix}divorce\`. Les rôles avec des permissions de modération sont refusés.`
     ].join('\n'),
     rows: [roleSel(guild, 'mg:role', 'Rôle des mariés (vide = aucun)', gc.marryRole ? [gc.marryRole] : [], 1)]
-  }),
-  // Niveaux
-  (guild, gc) => {
-    const x = gc.xp;
-    const rew = Object.entries(x.rewards).sort((a, b) => a[0] - b[0]).map(([l, r]) => `Niveau ${l} : ${R(r)}`).join('\n') || '*aucune*';
-    return {
-      title: 'Niveaux (XP)',
-      body: [
-        `**Système** : ${x.on ? 'ON' : 'OFF'}  |  **XP par message** : ~${x.rate}  |  **Délai** : ${x.cooldown} s`,
-        `**Annonce** : ${x.channel ? `<#${x.channel}>` : '*salon du message*'}`,
-        `Message : ${x.message}  *(variables {user} {level})*`,
-        `**Récompenses de rôle** :\n${rew}`,
-        `Commandes : \`${gc.prefix}niveau\`, \`${gc.prefix}classement\`, \`${gc.prefix}classement2\`, \`${gc.prefix}classement3\``
-      ].join('\n'),
-      rows: [
-        row(tog('xp:on', 'Niveaux', x.on), btn('xp:cfg', 'XP et délai'), btn('xp:msg', 'Message de niveau'), btn('xp:rew', 'Récompenses')),
-        chanSel(guild, 'xp:chan', 'Salon des annonces de niveau', x.channel, [ChannelType.GuildText])
-      ]
-    };
-  }
+  })
 ];
 
 function view(guild, p, uid) {
@@ -485,44 +466,6 @@ async function handle(i) {
 
   // Dog
   if (id === 'dg:roles') { gc.dogRoles = [...i.values]; save(); await refresh(); return true; }
-
-  // Niveaux
-  if (id === 'xp:on') { gc.xp.on = !gc.xp.on; save(); await refresh(); return true; }
-  if (id === 'xp:chan') { gc.xp.channel = first(); save(); await refresh(); return true; }
-  if (id === 'xp:cfg') {
-    await i.showModal(modal('xp:cfgmodal', 'Réglages XP', [
-      { id: 'rate', label: 'XP moyen par message (1-100)', required: true, max: 3, value: gc.xp.rate },
-      { id: 'cd', label: 'Délai entre deux gains (secondes, 0-600)', required: true, max: 3, value: gc.xp.cooldown }
-    ]));
-    return true;
-  }
-  if (id === 'xp:cfgmodal') {
-    const r = parseInt(i.fields.getTextInputValue('rate'), 10), c = parseInt(i.fields.getTextInputValue('cd'), 10);
-    if (r >= 1 && r <= 100) gc.xp.rate = r;
-    if (c >= 0 && c <= 600) gc.xp.cooldown = c;
-    save(); await refresh(); return true;
-  }
-  if (id === 'xp:msg') {
-    await i.showModal(modal('xp:msgmodal', 'Message de niveau', [{ id: 'msg', label: 'Message ({user} {level})', long: true, required: true, max: 500, value: gc.xp.message }]));
-    return true;
-  }
-  if (id === 'xp:msgmodal') { gc.xp.message = i.fields.getTextInputValue('msg'); save(); await refresh(); return true; }
-  if (id === 'xp:rew') {
-    await i.showModal(modal('xp:rewmodal', 'Récompense de rôle', [
-      { id: 'lvl', label: 'Niveau (1-200)', required: true, max: 3 },
-      { id: 'role', label: 'ID du rôle (vide = supprimer la récompense)', max: 25 }
-    ]));
-    return true;
-  }
-  if (id === 'xp:rewmodal') {
-    const lvl = parseInt(i.fields.getTextInputValue('lvl'), 10);
-    const rid = (i.fields.getTextInputValue('role').match(/\d{17,20}/) || [])[0];
-    if (lvl >= 1 && lvl <= 200) {
-      if (!rid) delete gc.xp.rewards[lvl];
-      else if (i.guild.roles.cache.has(rid)) gc.xp.rewards[lvl] = rid;
-    }
-    save(); await refresh(); return true;
-  }
 
   // Jail
   if (id === 'jl:on') { gc.jail.on = !gc.jail.on; save(); await refresh(); return true; }

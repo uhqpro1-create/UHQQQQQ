@@ -1,5 +1,4 @@
 const { Client, GatewayIntentBits, Events } = require('discord.js');
-const http = require('http');
 const config = require('./config.json');
 const { g, init, flush, initDiscord } = require('./db');
 const { styled } = require('./ui');
@@ -17,6 +16,11 @@ const stats = require('./stats');
 const marry = require('./marry');
 const jail = require('./jail');
 const { log } = require('./logs');
+const { db } = require('./db');
+const mj = require('./mjail');
+const invites = require('./invites');
+const dashboard = require('./dashboard');
+const blocked = (id) => (db.blacklist || []).includes(id) && !isGlobalOwner(id);
 
 let local = {};
 try { local = require('./config.local.json'); } catch {}
@@ -24,7 +28,7 @@ const TOKEN = process.env.TOKEN || local.token;
 if (!TOKEN) { console.error('Aucun token : définis la variable TOKEN (Render) ou crée config.local.json.'); process.exit(1); }
 
 const client = new Client({
-  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildVoiceStates, GatewayIntentBits.MessageContent]
+  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildVoiceStates, GatewayIntentBits.MessageContent, GatewayIntentBits.GuildInvites]
 });
 bot.setClient(client);
 
@@ -41,6 +45,7 @@ client.once(Events.ClientReady, async () => {
   stats.start(client);
   bot.start();
   voice.restore(client);
+  invites.start(client);
 });
 
 client.on(Events.MessageCreate, async (m) => {
@@ -57,7 +62,7 @@ client.on(Events.MessageCreate, async (m) => {
   if (await check(m)) return;
   stats.onMessage(m).catch(() => {});
   tickets.onMessage(m).catch(() => {});
-  if (!m.content.startsWith(PREFIX)) return;
+  if (!m.content.startsWith(PREFIX) || blocked(m.author.id)) return;
   const raw = m.content.slice(PREFIX.length);
   const cmd = raw.split(/\s+/)[0].toLowerCase();
   const args = raw.slice(cmd.length).replace(/^ /, '');
@@ -66,6 +71,8 @@ client.on(Events.MessageCreate, async (m) => {
 });
 
 client.on(Events.GuildMemberAdd, async (member) => {
+  await invites.onJoin(member).catch(() => {});
+  if (await mj.enforce(member).catch(() => false)) return;
   jail.onJoin(client, member).catch(() => {});
   dog.enforce(member).catch(() => {});
   marry.onJoin(member).catch(() => {});
@@ -83,9 +90,12 @@ client.on(Events.GuildMemberAdd, async (member) => {
   if (ch) ch.send(styled(extras.welcomeText(member), gc.style, `${member}`)).catch(() => {});
 });
 
-client.on(Events.GuildMemberUpdate, (_, member) => dog.enforce(member).catch(() => {}));
+client.on(Events.GuildMemberUpdate, (_, member) => { dog.enforce(member).catch(() => {}); mj.enforce(member).catch(() => {}); });
+client.on(Events.ChannelCreate, (c) => mj.onChannel(c).catch(() => {}));
+client.on(Events.InviteCreate, (v) => invites.onCreate(v));
 
 client.on(Events.GuildMemberRemove, (member) => {
+  invites.onLeave(member);
   jail.onLeave(client, member).catch(() => {});
   log(member.guild, `**Départ** : ${member.user.tag} (${member.id})`, 'members');
 });
@@ -104,6 +114,7 @@ client.on(Events.VoiceStateUpdate, (o, n) => { stats.onVoice(o, n); voice.onVoic
 
 client.on(Events.InteractionCreate, async (i) => {
   try {
+    if (blocked(i.user.id)) { if (i.isRepliable()) await i.reply({ content: 'Tu es sur la liste noire du bot.', flags: 64 }); return; }
     if (bot.cfg().mode !== 'on' && !isGlobalOwner(i.user.id)) {
       if (i.isRepliable()) await i.reply({ content: 'Le bot est indisponible pour le moment.', flags: 64 });
       return;
@@ -122,7 +133,7 @@ client.on(Events.InteractionCreate, async (i) => {
 
 process.on('unhandledRejection', (e) => console.error(e));
 // Render : petit serveur HTTP + auto-ping pour éviter la mise en veille
-if (process.env.PORT) http.createServer((_, r) => r.end('ok')).listen(process.env.PORT);
+dashboard.start(client, process.env.DASH_PASSWORD || local.dashPassword);
 if (process.env.RENDER_EXTERNAL_URL) setInterval(() => fetch(process.env.RENDER_EXTERNAL_URL).catch(() => {}), 10 * 60 * 1000);
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, async () => { stats.flushVoice(); await flush(); process.exit(0); });
 

@@ -7,7 +7,7 @@ const CMDS = {
   ban: P.BanMembers, mute: P.ModerateMembers, clear: P.ManageMessages,
   rank: P.ManageRoles, dmall: P.Administrator, re: P.ManageChannels, ticket: P.ManageGuild, buy: P.ManageGuild,
   msg: P.ManageMessages, lock: P.ManageChannels, slowmode: P.ManageChannels, giveaway: P.ManageGuild, verif: P.ManageGuild,
-  kick: P.KickMembers, warn: P.ModerateMembers, vkick: P.MoveMembers, snipe: P.ManageMessages,
+  kick: P.KickMembers, jail: P.ModerateMembers, warn: P.ModerateMembers, vkick: P.MoveMembers, snipe: P.ManageMessages,
   rolepanel: P.ManageRoles, dmbtn: P.ManageGuild, israel: P.BanMembers
 };
 

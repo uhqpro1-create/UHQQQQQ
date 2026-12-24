@@ -7,6 +7,7 @@ const { log } = require('./logs');
 const tickets = require('./tickets');
 const extras = require('./extras');
 const dog = require('./dog');
+const mj = require('./mjail');
 const { parse, format, MAX_MUTE } = require('./dur');
 
 const pending = new Map(); // id du panel -> motif
@@ -100,6 +101,8 @@ const HELP = [
   ["ban @membre [durée] [raison]", "ban", "Bannir (ex : +ban @x 7d pub), sans durée = boutons"],
   ["unban <id>", "ban", "Débannir"],
   ["mute @membre [durée] [raison]", "mute", "Rendre muet (30s, 10m, 2h, 3d... max 28d)"],
+  ["jail <id> [raison]", "jail", "Isoler un membre : il ne voit plus aucun salon"],
+  ["unjail <id>", "jail", "Libérer et rendre ses rôles"],
   ["unmute @membre", "mute", "Retirer un mute"],
   ["clear <1-100>", "clear", "Supprimer des messages"],
   ["kick @membre [raison]", "kick", "Expulser un membre"],
@@ -134,8 +137,6 @@ const HELP = [
   ["verif", "verif", "Envoyer le message de vérification"],
   ["bienvenue", "verif", "Aperçu du message de bienvenue"],
   ["attente", null, "Tickets en attente (staff)"],
-  ["niveau [@membre]", null, "Ton niveau"],
-  ["classement", null, "Classement des niveaux"],
   ["classement2", null, "Classement des messages"],
   ["classement3", null, "Classement vocal"],
   ["avatar [@membre]", null, "Voir un avatar"],
@@ -209,6 +210,17 @@ async function run(m, cmd, args) {
     const direct = /^(\d+[smhdjw]|perm)$/i.test(words[0] || '') ? parse(words[0]) : null;
     if (direct === null) return durationPanel(m, cmd, t, words.join(' ') || 'Aucune raison');
     return reply(m, await sanction(m.guild, cmd, t.id, direct, words.slice(1).join(' ') || 'Aucune raison', m.author, m.client), 6000);
+  }
+
+  if (cmd === 'jail' || cmd === 'unjail') {
+    if (!can(m.member, 'jail')) return reply(m, 'Tu ne peux pas utiliser cette commande.', 5000);
+    const id = m.mentions.users.first()?.id || (args.match(/\d{17,20}/) || [])[0];
+    if (!id) return reply(m, `Utilisation : \`${P}${cmd} <id>\``, 5000);
+    if (cmd === 'unjail') return reply(m, await mj.unjail(m.guild, id, m.author.tag), 8000);
+    const t = await m.guild.members.fetch(id).catch(() => null);
+    const err = t && targetError(m, t);
+    if (err) return reply(m, err, 6000);
+    return reply(m, await mj.jail(m.guild, id, m.author.tag, reasonOf(args)), 8000);
   }
 
   if (cmd === 'unmute') {

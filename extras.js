@@ -32,7 +32,7 @@ async function run(m, cmd, args) {
 
   if (['marry', 'divorce', 'divorcé', 'divorcer', 'couple', 'rupture'].includes(cmd)) return marry.run(m, cmd.startsWith('divorc') ? 'divorce' : cmd);
   if (['famille', 'family', 'adopt'].includes(cmd)) return family.run(m, cmd === 'family' ? 'famille' : cmd);
-  if (['niveau', 'level', 'classement', 'top', 'classement2', 'classement3'].includes(cmd)) return stats.run(m, cmd === 'level' ? 'niveau' : cmd === 'top' ? 'classement' : cmd);
+  if (['classement2', 'classement3'].includes(cmd)) return stats.run(m, cmd);
   if (cmd === 'kiss') return kiss.run(m, args);
   if (cmd === 'rolepanel') {
     if (!can(m.member, 'rolepanel')) return denied(m);

@@ -5,37 +5,17 @@ const { db, g, save } = require('./db');
 const { card, msg, info, styled, color } = require('./ui');
 const { EmbedBuilder } = require('discord.js');
 
-const need = (l) => 5 * l * l + 50 * l + 100;
-function levelOf(xp) {
-  let l = 0, rem = xp;
-  while (rem >= need(l)) { rem -= need(l); l++; }
-  return { level: l, into: rem, next: need(l) };
-}
+const asset = (f) => { const p = path.join(__dirname, 'assets', f); return fs.existsSync(p) ? p : path.join(__dirname, f); };
 const users = (gid) => ((db.xp ||= {})[gid] ||= {});
 const user = (gid, id) => (users(gid)[id] ||= { xp: 0 });
 
 // ---------- Messages et XP ----------
-const cooldown = new Map();
 async function onMessage(m) {
   if (m.author.bot) return;
   const gc = g(m.guild.id);
   const u = user(m.guild.id, m.author.id);
   u.msgs = (u.msgs || 0) + 1;
   save();
-  const key = `${m.guild.id}:${m.author.id}`, now = Date.now();
-  if (!gc.xp.on || now - (cooldown.get(key) || 0) < gc.xp.cooldown * 1000) return;
-  cooldown.set(key, now);
-  const before = levelOf(u.xp).level;
-  u.xp += Math.max(1, Math.round(gc.xp.rate * (0.8 + Math.random() * 0.4)));
-  const after = levelOf(u.xp).level;
-  if (after <= before) return;
-  if (m.member) {
-    for (const [lvl, roleId] of Object.entries(gc.xp.rewards)) {
-      if (after >= Number(lvl) && m.guild.roles.cache.has(roleId) && !m.member.roles.cache.has(roleId)) await m.member.roles.add(roleId).catch(() => {});
-    }
-  }
-  const ch = (gc.xp.channel && m.guild.channels.cache.get(gc.xp.channel)) || m.channel;
-  ch.send(styled(gc.xp.message.replace(/{user}/g, `${m.author}`).replace(/{level}/g, after), gc.style, `${m.author}`)).catch(() => {});
 }
 
 // ---------- Vocal ----------
@@ -67,7 +47,6 @@ function flushVoice() {
 // ---------- Classements ----------
 const duration = (ms) => { const m = Math.floor(ms / 60000); return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`; };
 const BOARDS = {
-  classement: { title: 'CLASSEMENT DES NIVEAUX', value: (u) => u.xp || 0, text: (v) => `Niv. ${levelOf(v).level}  ·  ${v} XP` },
   classement2: { title: 'CLASSEMENT DES MESSAGES', value: (u) => u.msgs || 0, text: (v) => `${v} messages` },
   classement3: { title: 'CLASSEMENT VOCAL', value: (u, gid, id) => (u.voice || 0) + running(gid, id), text: duration }
 };
@@ -89,8 +68,8 @@ async function render(title, list) {
   const { createCanvas, loadImage, GlobalFonts } = require('@napi-rs/canvas');
   const { GIFEncoder, quantize, applyPalette } = require('gifenc');
   if (!frames) {
-    GlobalFonts.registerFromPath(path.join(__dirname, 'assets', 'DejaVuSans-Bold.ttf'), 'Classement');
-    const dir = path.join(__dirname, 'assets', 'fond');
+    GlobalFonts.registerFromPath(asset('DejaVuSans-Bold.ttf'), 'Classement');
+    const dir = asset('fond');
     frames = await Promise.all(fs.readdirSync(dir).sort().map((f) => loadImage(path.join(dir, f))));
   }
   const W = 498, H = 278;
@@ -142,7 +121,6 @@ async function payload(type, list) {
 
 const boards = () => (db.boards ||= {}); // "salon:type" -> { guild, channel, type, id, sig }
 async function send(m, type) {
-  if (type === 'classement' && !g(m.guild.id).xp.on) return m.reply(info('Le système de niveaux est désactivé (`+panel`, page Niveaux).'));
   const list = await rows(m.guild, type);
   const sent = await m.channel.send(await payload(type, list));
   const key = `${m.channel.id}:${type}`, old = boards()[key];
@@ -158,6 +136,7 @@ async function refresh(client) {
   refreshing = true;
   try {
     for (const [key, b] of Object.entries(boards())) {
+      if (!BOARDS[b.type]) { delete boards()[key]; continue; }
       try {
         const guild = client.guilds.cache.get(b.guild);
         const ch = guild?.channels.cache.get(b.channel);
@@ -185,14 +164,6 @@ function start(client) {
 
 async function run(m, cmd) {
   if (BOARDS[cmd]) return send(m, cmd);
-  const t = m.mentions.users.first() || m.author;
-  const data = users(m.guild.id)[t.id] || { xp: 0 };
-  const l = levelOf(data.xp || 0);
-  const n = Math.round((l.into / l.next) * 10);
-  return m.reply(msg(card({
-    title: `Niveau de ${t.username}`,
-    body: `**Niveau** : ${l.level}\n**XP** : ${l.into} / ${l.next}\n${'▰'.repeat(n)}${'▱'.repeat(10 - n)}\n**Messages** : ${data.msgs || 0}\n**Vocal** : ${duration((data.voice || 0) + running(m.guild.id, t.id))}`
-  })));
 }
 
 module.exports = { onMessage, onVoice, flushVoice, start, run, render };
